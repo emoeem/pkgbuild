@@ -297,6 +297,10 @@ if __import__("os").environ.get("USE_PKG_PATHS") == "1":
         "cncidr-mihomo": "cncidr-mihomo.srs",
         "must-direct": "must-direct.srs",
         "ads-extra": "ads-extra.srs",
+        # 2026-11-28 审计补录：这两个 tag 曾因不在映射内，--use-package-paths
+        # 把引用漏在 /etc 旧副本上，pacman 更新触达不到（见 docs/sing-box-optimization/audit/04）
+        "Ads_AWAvenue": "AWAvenue-Ads-Rule.srs",
+        "geoip/telegram": "geoip-telegram.srs",
         # 后加的：忘了把它列进来的话，--use-package-paths 会把这一份漏在 /etc 里，
         # 于是 pacman 更新规则集时它不会跟着走（实测就是这么漏的）
         "adblockfilters": "adblockfilters.srs",
