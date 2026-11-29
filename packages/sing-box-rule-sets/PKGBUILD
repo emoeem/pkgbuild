@@ -41,7 +41,7 @@
 
 pkgname=sing-box-rule-sets
 pkgver=20261128
-pkgrel=3
+pkgrel=4
 pkgdesc='Extra sing-box rule-sets: ads, Telegram GeoIP, fresh CN IP/domain data, always-direct list and CN ad-SDK extras'
 arch=('any')
 url='https://github.com/emoeem/pkgbuild'
