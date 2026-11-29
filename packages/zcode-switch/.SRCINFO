@@ -1,0 +1,19 @@
+pkgbase = zcode-switch
+	pkgdesc = ZCode multi-account switcher with a built-in local aggregate API gateway (Tauri 2)
+	pkgver = 1.7.3
+	pkgrel = 2
+	url = https://github.com/emoeem/zcode-switch
+	arch = x86_64
+	license = MIT
+	makedepends = nodejs
+	makedepends = npm
+	makedepends = rust
+	depends = gtk3
+	depends = webkit2gtk-4.1
+	depends = libayatana-appindicator
+	options = !strip
+	options = !emptydirs
+	source = zcode-switch-1.7.3.tar.gz
+	sha256sums = 8e1f0acae9a4f3f532e40ced57be1dc1abee1d053e6bf4a55e88029afd888dc8
+
+pkgname = zcode-switch

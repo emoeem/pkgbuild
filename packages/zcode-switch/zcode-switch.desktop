@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Z·SWITCH
+GenericName=ZCode Account Switcher
+GenericName[zh_CN]=ZCode 账号切换器
+Comment=Switch ZCode accounts and manage the local aggregate API gateway
+Comment[zh_CN]=切换 ZCode 账号，管理本地聚合 API 网关（127.0.0.1:8718）
+Exec=zcode-switch
+TryExec=zcode-switch
+Icon=zcode-switch
+Terminal=false
+Categories=Network;Development;Utility;
+Keywords=zcode;switch;gateway;account;
+StartupWMClass=com.zswitch.app
+SingleMainWindow=true
+X-GNOME-UsesNotifications=true

@@ -1,0 +1,86 @@
+# Maintainer: emoeem
+#
+# Z·SWITCH：ZCode 多账号切换器 + 本地聚合网关（Tauri 2 桌面应用）。
+#   - 账号库保存/切换/热切换、额度查询、自动领取、AES-256-GCM 加密导出
+#   - 内置聚合网关（axum，127.0.0.1:8718）：/v1/messages（Anthropic 透传）、
+#     /v1/chat/completions（OpenAI 双向翻译）、/v1/models，多账号按额度调度
+#
+# 交付形态：原生二进制（`tauri build --no-bundle`，产物 src-tauri/target/release/
+# zcode-switch）。上 AppImage 曾实测污染 ZCode 的 GTK 解析链（ldd 被挂载点库劫持，
+# 启动失败/白屏），已弃用；系统包把二进制与 gtk3/webkit2gtk 解耦，无该问题。
+#
+# 更新流程（本地源快照，不依赖 git 提交状态）：
+#   1) 在仓库 /media/emo/code/zcode-switch 里改 pkgver 对应的三处版本号
+#      （package.json / src-tauri/Cargo.toml / src-tauri/tauri.conf.json）；
+#   2) 重新生成源码快照（排除构建产物，保持 tar 内顶层目录名与 source 一致）：
+#        cd /media/emo/code && tar --exclude=zcode-switch/node_modules \
+#          --exclude=zcode-switch/src-tauri/target --exclude=zcode-switch/dist \
+#          --exclude=zcode-switch/.git --exclude=zcode-switch/release \
+#          --transform 's,^zcode-switch,zcode-switch-1.7.3,' \
+#          -czf pkgbuild/packages/zcode-switch/zcode-switch-1.7.3.tar.gz zcode-switch
+#   3) updpkgsums && makepkg --printsrcinfo > .SRCINFO && makepkg
+#   4) sudo pacman -U zcode-switch-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst
+#
+# 构建隔离：npm/cargo 缓存全部收进 $srcdir，不写 $HOME；cargo 冷构建约 5-10 分钟。
+
+pkgname=zcode-switch
+pkgver=1.7.3
+pkgrel=2
+pkgdesc='ZCode multi-account switcher with a built-in local aggregate API gateway (Tauri 2)'
+arch=('x86_64')
+url='https://github.com/emoeem/zcode-switch'
+license=('MIT')
+depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator')
+makedepends=('nodejs' 'npm' 'rust')
+options=('!strip' '!emptydirs')
+source=("zcode-switch-${pkgver}.tar.gz")
+sha256sums=('8e1f0acae9a4f3f532e40ced57be1dc1abee1d053e6bf4a55e88029afd888dc8')
+
+build() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # makepkg 环境下 thin-LTO 链接会把 ring 的 Rust codegen 拉进最终二进制
+    # （rust-lld 报 undefined symbol ring_core_0_17_14__*，实机复现；同 target
+    # 缓存下关掉 makepkg env 手动 cargo 链接即成功），该路径下 rustc 丢失了
+    # ring 的 `cargo:rustc-link-lib=static=ring_core_0_17_14_` 重放。本地 GUI
+    # 工具 LTO 收益可忽略（release 已 strip），关掉走标准链接路径。
+    # 同时清空 makepkg 注入的 C/CXX/LDFLAGS：ring 的 C 代码与用户环境同旗标，
+    # 消除 -march=native 等 makepkg 专属旗标带来的不可复现性。
+    export CARGO_PROFILE_RELEASE_LTO=off
+    export CFLAGS="" CXXFLAGS="" CPPFLAGS="" LDFLAGS=""
+
+    # rustup 的工具链装在真实 $HOME/.rustup（HOME 被隔离后 rustup 找不到默认
+    # 工具链会报 "no default is configured"），必须在覆盖 HOME 之前先取。
+    # 系统级 rust（非 rustup）用户不受影响：cargo 是系统二进制，忽略该变量。
+    export RUSTUP_HOME="${RUSTUP_HOME:-${HOME}/.rustup}"
+
+    # node/cargo 缓存与 HOME 全部隔离进 $srcdir（对齐 emobox 的纪律）。
+    # 隔离后读不到用户 ~/.npmrc（本机 registry=npmmirror），而 package-lock.json
+    # 的 resolved 全是 npmmirror URL，npm 会判成 remote 类型报 EALLOWREMOTE，
+    # 因此 --registry 必须与 lockfile 的镜像源一致。
+    export HOME="${srcdir}/build-home"
+    export npm_config_cache="${srcdir}/npm-cache"
+    export CARGO_HOME="${srcdir}/cargo-home"
+    mkdir -p "$HOME" "$npm_config_cache" "$CARGO_HOME"
+
+    npm ci --no-audit --no-fund --registry=https://registry.npmmirror.com/
+    # --no-bundle：只要原生二进制（NSIS/deb 包在 Windows/CI 侧产出）
+    npm run tauri build -- --no-bundle
+}
+
+package() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # 主程序（release profile 已 strip="symbols"，故本包 !strip）
+    install -Dm755 src-tauri/target/release/zcode-switch \
+        "${pkgdir}/usr/bin/${pkgname}"
+
+    # 桌面入口与图标
+    install -Dm644 "${startdir}/zcode-switch.desktop" \
+        "${pkgdir}/usr/share/applications/${pkgname}.desktop"
+    install -Dm644 src-tauri/icons/icon.png \
+        "${pkgdir}/usr/share/icons/hicolor/512x512/apps/${pkgname}.png"
+
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}
