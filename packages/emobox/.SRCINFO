@@ -1,7 +1,7 @@
 pkgbase = emobox
 	pkgdesc = Multi-theme local web panel for sing-box eBPF: subscriptions, per-app policy, safe config pipeline, traffic history
 	pkgver = 1.1.0
-	pkgrel = 2
+	pkgrel = 3
 	url = https://github.com/emoeem/emobox
 	install = emobox.install
 	arch = x86_64
