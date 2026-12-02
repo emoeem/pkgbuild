@@ -40,8 +40,8 @@
 # 但只用来决定"要不要 bump 版本触发重建"，不再写入 sha256sums。
 
 pkgname=sing-box-rule-sets
-pkgver=20261130
-pkgrel=2
+pkgver=20261202
+pkgrel=1
 pkgdesc='Extra sing-box rule-sets: ads, Telegram GeoIP, fresh CN IP/domain data, always-direct list and CN ad-SDK extras'
 arch=('any')
 url='https://github.com/emoeem/pkgbuild'
