@@ -1,5 +1,15 @@
 #!/usr/bin/env python3
-"""Validate reF1nd's stable release metadata and safely bump sing-box-ebpf."""
+"""Pick the newest reF1nd tag and safely bump sing-box-ebpf.
+
+跟踪的是 **alpha 线**，不是 stable：Android 端 NetProxy 用
+`.github/resources.json` 的 `tagPattern: ^v[0-9].*-reF1nd$` 取「所有 reF1nd tag 里
+sort -V 最大的那个」，于是常常拿到 v1.15.0-alpha.N 这种 stable 通道还没发布的版本。
+本包要和它复用同一套 config，就必须跟同一条线，否则两边内核的 eBPF 字段对不上。
+
+以前这里读 reF1nd/sing-box-releases 的 stable-build-info.json，那条线永远落后
+（2026-12 时 stable 停在 1.14.6，alpha 已到 1.15.0-alpha.16），于是每 6 小时都
+判定「已是最新」，永远不会升到 NetProxy 在用的版本。现在直接查源码仓库的 tag 列表。
+"""
 from __future__ import annotations
 
 import argparse
@@ -13,12 +23,21 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-METADATA_URL = "https://raw.githubusercontent.com/reF1nd/sing-box-releases/dev/stable-build-info.json"
 SOURCE_REPO = "https://github.com/reF1nd/sing-box.git"
 RAW_SOURCE = "https://raw.githubusercontent.com/reF1nd/sing-box"
 API_SOURCE = "https://api.github.com/repos/reF1nd/sing-box/contents/protocol/ebpf"
-VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)-reF1nd$")
+
+# 与 NetProxy 的 .github/resources.json 保持同一个正则：它决定「哪些 tag 算发布」。
+# 允许 1.15.0-alpha.16-reF1nd 这种带预发布后缀的，也允许 1.14.6-reF1nd。
+TAG_PATTERN = re.compile(r"^v[0-9].*-reF1nd$")
+# 版本号本身不带 `-reF1nd`（那是 tag 的通道后缀，由 TAG_PATTERN 负责）：
+# PKGBUILD 的 _tag 带它，current_values() 剥掉它之后交给这里比较。
+VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$")
+# 通道后缀：只有带它的 tag 才算 reF1nd 的发布。
+CHANNEL_SUFFIX = "-reF1nd"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+# `git ls-remote --tags` 会同时给出轻量 tag 与附注 tag 的 ^{} 行；后者才是 commit。
+TAGS_URL = API_SOURCE.rsplit("/contents/", 1)[0] + "/tags"
 
 
 # HTTP statuses worth retrying on a scheduled poll; anything else (404 on a
@@ -93,10 +112,34 @@ def fetch_text(url: str) -> str:
 
 
 def version_tuple(version: str) -> tuple[int, int, int]:
+    """三段数字版本，供调用方做「是否退步」的粗判。"""
+    version = version.removesuffix(CHANNEL_SUFFIX)
     match = VERSION_RE.fullmatch(version)
     if not match:
-        raise ValueError(f"unsupported stable release version: {version!r}")
-    return tuple(map(int, match.groups()))
+        raise ValueError(f"unsupported reF1nd release version: {version!r}")
+    return tuple(map(int, match.group(1, 2, 3)))
+
+
+def _prerelease_rank(suffix: str | None) -> tuple:
+    """让 alpha < beta < rc < 无后缀（正式版），同段内按数字比大小。
+
+    `sort -V` 对 `1.15.0-alpha.9` / `1.15.0-alpha.16` 已经能排对；这里额外保证
+    「正式版高于同号预发布」，否则 1.15.0 会被 1.15.0-alpha.16 压住。
+    """
+    if not suffix:
+        return (3,)
+    name, _, number = suffix.partition(".")
+    rank = {"alpha": 0, "beta": 1, "rc": 2}.get(name.lower(), 2)
+    return (rank, int(number)) if number.isdigit() else (rank, 0)
+
+
+def version_key(version: str) -> tuple:
+    """完整排序键：三段数字 + 预发布次序。"""
+    version = version.removesuffix(CHANNEL_SUFFIX)
+    match = VERSION_RE.fullmatch(version)
+    if not match:
+        raise ValueError(f"unsupported reF1nd release version: {version!r}")
+    return (*version_tuple(version), _prerelease_rank(match.group(4)))
 
 
 def current_values(pkgbuild: str) -> tuple[str, str, str, str]:
@@ -112,10 +155,65 @@ def current_values(pkgbuild: str) -> tuple[str, str, str, str]:
     return tag, commit, pkgver, tag.removeprefix("v").removesuffix("-reF1nd")
 
 
+def tag_to_pkgver(tag: str) -> str:
+    """v1.15.0-alpha.16-reF1nd -> 1.15.0.alpha.16.ref1nd（pacman 认点分，alpha 排得进）。"""
+    version = tag.removeprefix("v").removesuffix("-reF1nd")
+    return version.replace("-", ".") + ".ref1nd"
+
+
+def fetch_tags() -> list[str]:
+    """拉全量 reF1nd tag（分页），只留 tagPattern 命中的。"""
+    tags: list[str] = []
+    page = 1
+    while True:
+        batch = fetch_json(f"{TAGS_URL}?per_page=100&page={page}")
+        if not isinstance(batch, list):
+            raise ValueError(f"unexpected tags payload for page {page}")
+        if not batch:
+            break
+        tags.extend(entry["name"] for entry in batch if isinstance(entry, dict) and "name" in entry)
+        if len(batch) < 100:
+            break
+        page += 1
+    return [tag for tag in tags if TAG_PATTERN.fullmatch(tag)]
+
+
+def newest_tag(tags: list[str]) -> str:
+    """按 version_key 取最新；平局时用字符串序兜底，保证结果稳定。
+
+    这里再过滤一次 TAG_PATTERN：fetch_tags() 已经筛过，但这个函数是公开入口，
+    直接喂原始 tag 列表时也不能把 `v1.15.0-alpha.16`（缺 -reF1nd）这种当成发布。
+    """
+    candidates = []
+    for tag in tags:
+        if not TAG_PATTERN.fullmatch(tag):
+            continue
+        try:
+            candidates.append((version_key(tag.removeprefix("v").removesuffix("-reF1nd")), tag))
+        except ValueError:
+            continue
+    if not candidates:
+        raise ValueError("no reF1nd tag matched the release pattern")
+    return max(candidates)[1]
+
+
+def resolve_tag_sha(tag: str) -> str:
+    """tag -> commit sha（附注 tag 取 ^{} 那行）。"""
+    result = subprocess.run(
+        ["git", "ls-remote", SOURCE_REPO, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
+        capture_output=True, text=True, check=True, timeout=60,
+    )
+    shas = [line.split()[0] for line in result.stdout.splitlines() if line.split()]
+    if not shas:
+        raise ValueError(f"{tag} is not present in {SOURCE_REPO}")
+    # 有 ^{} 行就用它（指向真正的 commit），否则就是轻量 tag 本身
+    return shas[-1]
+
+
 def validate_release(version: str, source_sha: str) -> str:
     version_tuple(version)
     if not SHA_RE.fullmatch(source_sha):
-        raise ValueError(f"invalid source_sha in stable-build-info.json: {source_sha!r}")
+        raise ValueError(f"invalid source_sha for {version}: {source_sha!r}")
     tag = f"v{version}"
     result = subprocess.run(
         ["git", "ls-remote", SOURCE_REPO, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
@@ -142,19 +240,19 @@ def update_files(root: Path, tag: str, source_sha: str, version: str) -> bool:
     srcinfo_path = root / "packages/sing-box-ebpf/.SRCINFO"
     pkgbuild = pkgbuild_path.read_text(encoding="utf-8")
     current_tag, current_sha, current_pkgver, current_version = current_values(pkgbuild)
-    old_tuple = version_tuple(current_version + "-reF1nd")
-    new_tuple = version_tuple(version)
+    old_key = version_key(current_version)
+    new_key = version_key(version)
 
-    if new_tuple < old_tuple:
-        print(f"stable release {version} is older than pinned {current_version}; no change")
+    if new_key < old_key:
+        print(f"release {version} is older than pinned {current_version}; no change")
         return False
-    if new_tuple == old_tuple:
+    if new_key == old_key:
         if current_sha != source_sha or current_tag != tag:
-            raise ValueError("stable version matches PKGBUILD but tag/commit differs; refusing silent tag movement")
+            raise ValueError("version matches PKGBUILD but tag/commit differs; refusing silent tag movement")
         print(f"sing-box-ebpf is already current: {current_pkgver} ({current_sha})")
         return False
 
-    pkgver = version.removesuffix("-reF1nd").replace("-", ".") + ".ref1nd"
+    pkgver = tag_to_pkgver(tag)
     replacements = [
         (r"(?m)^_tag=.*$", f"_tag={tag}"),
         (r"(?m)^_commit=[0-9a-f]{40}.*$", f"_commit={source_sha}   # verified against {tag}"),
@@ -189,26 +287,38 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--apply", action="store_true", help="update PKGBUILD and .SRCINFO after validation")
-    parser.add_argument("--metadata-url", default=METADATA_URL, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    metadata = fetch_json(args.metadata_url)
-    version = metadata.get("version")
-    source_sha = metadata.get("source_sha")
-    if not isinstance(version, str) or not isinstance(source_sha, str):
-        raise ValueError("stable-build-info.json is missing version/source_sha; refusing to treat it as an update")
-    if not version and not source_sha:
-        # An all-empty template is the upstream pipeline's "no stable build recorded"
-        # state (reF1nd resets these fields when it restructures the release
-        # workflows, e.g. the 2026-10-25 promote force-push), not corruption.
-        print("stable-build-info.json is empty: upstream has no stable build recorded; leaving sing-box-ebpf unchanged")
+
+    # 1) 从 tag 列表里挑最新（与 NetProxy 的 tagPattern + sort -V 同义）。
+    tags = fetch_tags()
+    if not tags:
+        print("no reF1nd tag matched the release pattern; leaving sing-box-ebpf unchanged")
         return 0
-    if not version or not source_sha:
-        raise ValueError("stable-build-info.json has only one of version/source_sha; refusing to treat it as an update")
-    tag = validate_release(version, source_sha)
+    tag = newest_tag(tags)
+    version = tag.removeprefix("v").removesuffix("-reF1nd")
+    print(f"newest reF1nd release tag: {tag} (of {len(tags)} candidates)")
+
+    # 2) 版本没动就早退，省掉两次 HTTP 探针。
+    pkgbuild_path = args.root / "packages/sing-box-ebpf/PKGBUILD"
+    current_tag, current_sha, current_pkgver, current_version = current_values(
+        pkgbuild_path.read_text(encoding="utf-8")
+    )
+    if current_tag == tag:
+        print(f"sing-box-ebpf is already current: {current_pkgver} ({current_sha})")
+        return 0
+    if version_key(version) < version_key(current_version):
+        print(f"newest upstream tag {tag} is older than pinned {current_tag}; no change")
+        return 0
+
+    # 3) tag -> commit，再校验这个 commit 真的带 eBPF 入站。
+    source_sha = resolve_tag_sha(tag)
+    print(f"{tag} -> {source_sha}")
+    validate_release(version, source_sha)
+
     if args.apply:
         update_files(args.root, tag, source_sha, version)
     else:
-        print(f"validated stable release: {version} ({tag}, {source_sha}); run with --apply to update")
+        print(f"validated release: {version} ({tag}, {source_sha}); run with --apply to update")
     return 0
 
 
