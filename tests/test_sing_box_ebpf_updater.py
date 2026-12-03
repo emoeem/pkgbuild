@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for the reF1nd stable-release updater."""
+"""Regression tests for the reF1nd release updater."""
 from __future__ import annotations
 
 import importlib.util
@@ -17,6 +17,38 @@ SPEC = importlib.util.spec_from_file_location(
 assert SPEC and SPEC.loader
 updater = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(updater)
+
+COMMIT = "38dec1103d443182bcd5a28080ab9366df76761c"
+CHECKSUM = "f07f62cae382cf2be08e23ed580fc31b76c1175738242292ab00c313fb38e1e0"
+
+
+def make_release(tag: str, *, checksum: str = CHECKSUM, commit: str = COMMIT,
+                 asset: bool = True, state: str = "uploaded",
+                 digest: str | None = None, draft: bool = False) -> dict:
+    """Build the minimal release payload the updater reads."""
+    name = f"sing-box-{tag.removeprefix('v')}-linux-amd64v3-glibc.tar.gz"
+    assets = []
+    if asset:
+        assets.append({
+            "name": name,
+            "state": state,
+            "digest": digest if digest is not None else f"sha256:{checksum}",
+            "size": 34611815,
+            "browser_download_url": (
+                "https://github.com/reF1nd/sing-box-releases/releases/download/"
+                f"{tag}/{name}"
+            ),
+        })
+    return {
+        "tag_name": tag,
+        "draft": draft,
+        "prerelease": "alpha" in tag,
+        "body": (
+            "| Field | Value |\n|---|---|\n"
+            f"| sing-box Commit | [`{commit}`](https://github.com/reF1nd/sing-box/commit/{commit}) |\n"
+        ),
+        "assets": assets,
+    }
 
 
 class RequestHeaderTests(unittest.TestCase):
@@ -74,7 +106,6 @@ class VersionParsingTests(unittest.TestCase):
                 updater.version_tuple(value)
 
     def test_alpha_orders_before_release_and_after_older_alpha(self):
-        # 同名 alpha 按数字递增：alpha.9 < alpha.15 < alpha.16
         self.assertLess(
             updater.version_key("1.15.0-alpha.9-reF1nd"),
             updater.version_key("1.15.0-alpha.15-reF1nd"),
@@ -88,7 +119,6 @@ class VersionParsingTests(unittest.TestCase):
             updater.version_key("1.15.0-reF1nd"),
             updater.version_key("1.15.0-alpha.16-reF1nd"),
         )
-        # 大版本优先于小版本
         self.assertGreater(
             updater.version_key("1.15.0-alpha.1-reF1nd"),
             updater.version_key("1.14.6-reF1nd"),
@@ -102,50 +132,135 @@ class VersionParsingTests(unittest.TestCase):
             with self.subTest(tag=tag):
                 self.assertIsNone(updater.TAG_PATTERN.fullmatch(tag))
 
-    def test_newest_tag_picks_highest_alpha(self):
-        tags = [
-            "v1.14.4-reF1nd",
-            "v1.14.6-reF1nd",
-            "v1.15.0-alpha.9-reF1nd",
-            "v1.15.0-alpha.15-reF1nd",
-            "v1.15.0-alpha.16-reF1nd",
-            "v1.15.0-alpha.2-reF1nd",
-        ]
-        self.assertEqual(updater.newest_tag(tags), "v1.15.0-alpha.16-reF1nd")
-
-    def test_newest_tag_ignores_non_release_tags(self):
-        # 不带 -reF1nd 的 tag 与随便的字符串都不是 reF1nd 的发布，不能参与比较；
-        # 而 v2.0.0-rc1-reF1nd 一旦真出现，按版本号它本就该赢（与 NetProxy 的
-        # `sort -V | tail -1` 同义），所以这里只用不合规的 tag 做噪声。
-        tags = ["v1.14.6-reF1nd", "v1.15.0-alpha.16", "nightly", "release-v1.15"]
-        self.assertEqual(updater.newest_tag(tags), "v1.14.6-reF1nd")
-
     def test_tag_to_pkgver_is_pacman_ordered(self):
         self.assertEqual(updater.tag_to_pkgver("v1.15.0-alpha.16-reF1nd"), "1.15.0.alpha.16.ref1nd")
         self.assertEqual(updater.tag_to_pkgver("v1.14.6-reF1nd"), "1.14.6.ref1nd")
 
-    def test_checks_tag_sha_and_ebpf_capability(self):
-        completed = type("Completed", (), {"stdout": "a" * 40 + "\trefs/tags/v1.14.3-reF1nd\n"})()
-        with patch.object(updater.subprocess, "run", return_value=completed), \
-             patch.object(updater, "fetch_text", side_effect=[
-                 "//go:build with_ebpf && linux\nimport \"protocol/ebpf\"",
-                 "type EBPFInboundOptions struct {}",
-             ]), \
-             patch.object(updater, "fetch_json", return_value=[{"name": "inbound.go"}]):
-            self.assertEqual(updater.validate_release("1.14.3-reF1nd", "a" * 40), "v1.14.3-reF1nd")
+    def test_asset_name_drops_the_tag_v_prefix(self):
+        """上游资产名是 sing-box-1.15.0-...，tag 却是 v1.15.0-...，少处理一个 v 就 404。"""
+        self.assertEqual(
+            updater.asset_name("v1.15.0-alpha.16-reF1nd"),
+            "sing-box-1.15.0-alpha.16-reF1nd-linux-amd64v3-glibc.tar.gz",
+        )
 
-    def test_rejects_tag_commit_mismatch(self):
-        completed = type("Completed", (), {"stdout": "b" * 40 + "\trefs/tags/v1.14.3-reF1nd\n"})()
-        with patch.object(updater.subprocess, "run", return_value=completed), self.assertRaises(ValueError):
-            updater.validate_release("1.14.3-reF1nd", "a" * 40)
 
-    def test_updates_pkgbuild_and_srcinfo_together_in_fixture(self):
+class ReleaseSelectionTests(unittest.TestCase):
+    """挑选逻辑：按 version_key，不按 GitHub 的 published_at 顺序。"""
+
+    def test_newest_release_picks_highest_alpha(self):
+        releases = [
+            make_release("v1.14.4-reF1nd"),
+            make_release("v1.14.6-reF1nd"),
+            make_release("v1.15.0-alpha.9-reF1nd"),
+            make_release("v1.15.0-alpha.15-reF1nd"),
+            make_release("v1.15.0-alpha.16-reF1nd"),
+            make_release("v1.15.0-alpha.2-reF1nd"),
+        ]
+        self.assertEqual(
+            updater.newest_release(releases),
+            ("v1.15.0-alpha.16-reF1nd", "1.15.0-alpha.16"),
+        )
+
+    def test_newest_release_ignores_drafts_and_foreign_tags(self):
+        releases = [
+            make_release("v1.14.6-reF1nd"),
+            make_release("v1.15.0-alpha.16-reF1nd", draft=True),
+            make_release("v1.15.0-alpha.16"),
+            {"tag_name": "nightly", "assets": []},
+            {"tag_name": "release-v1.15", "assets": []},
+        ]
+        self.assertEqual(
+            updater.newest_release(releases),
+            ("v1.14.6-reF1nd", "1.14.6"),
+        )
+
+    def test_newest_release_survives_a_late_stable_republish(self):
+        """stable 补发 1.14.x 会排到列表第一位（published_at 序），不能因此降级。"""
+        releases = [
+            make_release("v1.14.6-reF1nd"),
+            make_release("v1.15.0-alpha.16-reF1nd"),
+            make_release("v1.15.0-alpha.15-reF1nd"),
+            make_release("v1.15.0-alpha.14-reF1nd"),
+            make_release("v1.14.4-reF1nd"),
+        ]
+        self.assertEqual(updater.newest_release(releases)[0], "v1.15.0-alpha.16-reF1nd")
+
+    def test_newest_release_needs_at_least_one_candidate(self):
+        with self.assertRaises(ValueError):
+            updater.newest_release([{"tag_name": "nightly", "assets": []}])
+
+
+class AssetPickingTests(unittest.TestCase):
+    """资产与 digest：只认 GitHub 给的 sha256 digest，不爬 checksum 文件。"""
+
+    def test_picks_the_glibc_asset_and_its_digest(self):
+        url, checksum = updater.pick_asset(make_release("v1.15.0-alpha.16-reF1nd"))
+        self.assertEqual(checksum, CHECKSUM)
+        self.assertTrue(url.endswith(
+            "/v1.15.0-alpha.16-reF1nd/"
+            "sing-box-1.15.0-alpha.16-reF1nd-linux-amd64v3-glibc.tar.gz"
+        ))
+
+    def test_missing_asset_is_fatal_not_silently_skipped(self):
+        """release 还没挂上产物时必须失败：打出来的包会是空的。"""
+        with self.assertRaisesRegex(ValueError, "has no .*amd64v3-glibc"):
+            updater.pick_asset(make_release("v1.15.0-alpha.16-reF1nd", asset=False))
+
+    def test_partially_uploaded_asset_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "not fully uploaded"):
+            updater.pick_asset(make_release("v1.15.0-alpha.16-reF1nd", state="starter"))
+
+    def test_asset_without_a_sha256_digest_is_rejected(self):
+        for digest in ("", "md5:" + "a" * 32, "sha256:not-hex"):
+            with self.subTest(digest=digest), self.assertRaises(ValueError):
+                updater.pick_asset(make_release("v1.15.0-alpha.16-reF1nd", digest=digest))
+
+    def test_release_commit_is_read_from_the_body_table(self):
+        self.assertEqual(
+            updater.release_commit(make_release("v1.15.0-alpha.16-reF1nd")), COMMIT
+        )
+
+    def test_release_without_a_commit_is_rejected(self):
+        release = make_release("v1.15.0-alpha.16-reF1nd")
+        release["body"] = "no table here"
+        with self.assertRaises(ValueError):
+            updater.release_commit(release)
+
+
+class ValidationTests(unittest.TestCase):
+    def test_checks_the_ebpf_capability_of_the_named_commit(self):
+        with patch.object(updater, "fetch_text", side_effect=[
+            "//go:build with_ebpf && linux\nimport \"protocol/ebpf\"",
+            "type EBPFInboundOptions struct {}",
+        ]), patch.object(updater, "fetch_json", return_value=[{"name": "inbound.go"}]):
+            self.assertIsNone(updater.validate_release("1.15.0-alpha.16", COMMIT))
+
+    def test_rejects_a_commit_without_the_inbound(self):
+        with patch.object(updater, "fetch_text", side_effect=[
+            "//go:build linux\nimport \"protocol/plain\"",
+            "type Options struct {}",
+        ]), patch.object(updater, "fetch_json", return_value=[{"name": "inbound.go"}]):
+            with self.assertRaisesRegex(ValueError, "with_ebpf"):
+                updater.validate_release("1.15.0-alpha.16", COMMIT)
+
+    def test_rejects_a_malformed_commit(self):
+        with self.assertRaises(ValueError):
+            updater.validate_release("1.15.0-alpha.16", "not-a-sha")
+
+
+class UpdateFilesTests(unittest.TestCase):
+    def fixture(self, temporary: str) -> Path:
+        root = Path(temporary)
+        package = root / "packages/sing-box-ebpf"
+        package.mkdir(parents=True)
+        shutil.copy2(ROOT / "packages/sing-box-ebpf/PKGBUILD", package / "PKGBUILD")
+        shutil.copy2(ROOT / "packages/sing-box-ebpf/.SRCINFO", package / ".SRCINFO")
+        return root
+
+    def test_rewrites_metadata_source_and_digest_together(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = self.fixture(temporary)
             package = root / "packages/sing-box-ebpf"
-            package.mkdir(parents=True)
-            shutil.copy2(ROOT / "packages/sing-box-ebpf/PKGBUILD", package / "PKGBUILD")
-            shutil.copy2(ROOT / "packages/sing-box-ebpf/.SRCINFO", package / ".SRCINFO")
             current_tag, current_sha, _, current_version = updater.current_values(
                 (package / "PKGBUILD").read_text()
             )
@@ -153,31 +268,80 @@ class VersionParsingTests(unittest.TestCase):
             next_version = f"{major}.{minor}.{patch + 1}-reF1nd"
             next_tag = "v" + next_version
             next_pkgver = next_version.removesuffix("-reF1nd") + ".ref1nd"
-            changed = updater.update_files(root, next_tag, "a" * 40, next_version)
+            next_checksum = "b" * 64
+            next_url = updater.asset_url(next_tag)
+
+            changed = updater.update_files(
+                root, next_tag, "a" * 40, next_version, next_url, next_checksum
+            )
             self.assertTrue(changed)
+
             pkgbuild = (package / "PKGBUILD").read_text()
             srcinfo = (package / ".SRCINFO").read_text()
             self.assertIn("_tag=" + next_tag, pkgbuild)
             self.assertIn("_commit=" + "a" * 40, pkgbuild)
             self.assertIn("pkgver=" + next_pkgver, pkgbuild)
             self.assertIn("pkgrel=1", pkgbuild)
+            self.assertIn(f'source=("{next_url}")', pkgbuild)
+            self.assertIn(f"sha256sums=('{next_checksum}')", pkgbuild)
             self.assertIn("pkgver = " + next_pkgver, srcinfo)
             self.assertIn("pkgrel = 1", srcinfo)
-            self.assertIn("#tag=" + next_tag, srcinfo)
+            self.assertIn("\tsource = " + next_url, srcinfo)
+            self.assertIn("\tsha256sums = " + next_checksum, srcinfo)
 
-    def test_same_version_with_different_sha_is_rejected(self):
+    def test_same_version_with_a_different_commit_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = self.fixture(temporary)
             package = root / "packages/sing-box-ebpf"
-            package.mkdir(parents=True)
-            shutil.copy2(ROOT / "packages/sing-box-ebpf/PKGBUILD", package / "PKGBUILD")
-            shutil.copy2(ROOT / "packages/sing-box-ebpf/.SRCINFO", package / ".SRCINFO")
-            pkgbuild_text = (package / "PKGBUILD").read_text()
-            current_tag, current_sha, _, current_version = updater.current_values(pkgbuild_text)
+            _, _, _, current_version = updater.current_values(
+                (package / "PKGBUILD").read_text()
+            )
             with self.assertRaisesRegex(ValueError, "differs"):
                 updater.update_files(
-                    root, current_tag, "a" * 40, current_version + "-reF1nd"
+                    root, "v" + current_version + "-reF1nd", "a" * 40,
+                    current_version + "-reF1nd", "https://example.invalid/x.tar.gz", CHECKSUM,
                 )
+
+    def test_same_version_with_a_rebuilt_asset_is_rejected(self):
+        """同 tag 换 digest = 上游重传了产物；静默 repin 会让 tag 指代两个字节流。"""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self.fixture(temporary)
+            package = root / "packages/sing-box-ebpf"
+            current_tag, current_sha, _, current_version = updater.current_values(
+                (package / "PKGBUILD").read_text()
+            )
+            with self.assertRaisesRegex(ValueError, "refusing to silently repin"):
+                updater.update_files(
+                    root, current_tag, current_sha, current_version + "-reF1nd",
+                    updater.asset_url(current_tag), "c" * 64,
+                )
+
+    def test_current_pin_is_a_no_op(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self.fixture(temporary)
+            package = root / "packages/sing-box-ebpf"
+            before = (package / "PKGBUILD").read_text()
+            current_tag, current_sha, _, current_version = updater.current_values(before)
+            self.assertFalse(
+                updater.update_files(
+                    root, current_tag, current_sha, current_version + "-reF1nd",
+                    updater.asset_url(current_tag), CHECKSUM,
+                )
+            )
+            self.assertEqual((package / "PKGBUILD").read_text(), before)
+
+    def test_an_older_release_never_downgrades_the_pin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self.fixture(temporary)
+            package = root / "packages/sing-box-ebpf"
+            before = (package / "PKGBUILD").read_text()
+            self.assertFalse(
+                updater.update_files(
+                    root, "v1.14.6-reF1nd", "a" * 40, "1.14.6-reF1nd",
+                    updater.asset_url("v1.14.6-reF1nd"), "d" * 64,
+                )
+            )
+            self.assertEqual((package / "PKGBUILD").read_text(), before)
 
 
 if __name__ == "__main__":

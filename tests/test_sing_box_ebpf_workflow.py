@@ -88,7 +88,9 @@ class UnattendedPublishTests(unittest.TestCase):
             )
         block = step_block("Resolve newest release and prepare package update")
         self.assertIn("scripts/update-sing-box-ebpf.py --apply", block)
-        self.assertIn("reF1nd tag", block)
+        self.assertIn("reF1nd release", block)
+        # 打包的是预编译产物，摘要不能再声称自己构建内核
+        self.assertNotIn("The tag was resolved to a source SHA", block)
 
     def test_metadata_gate_runs_makepkg_through_the_builder(self):
         block = step_block("Validate package metadata")

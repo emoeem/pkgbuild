@@ -1,17 +1,19 @@
 name: Track reF1nd sing-box releases
 
-# 本仓库的 sing-box-ebpf 选择自己编（CGO_ENABLED=0 纯 Go 静态 + _commit 钉死源码），
-# 所以一次更新 = 换 tag/commit 后重新构建。
+# 本仓库的 sing-box-ebpf 重打包 reF1nd 的预编译产物（amd64v3-glibc 资产），
+# 没有自己的 go build，所以一次更新 = 换 `_tag`/`_commit`/`source`/`sha256sums` 后
+# 重新打包。sha256 只取 GitHub release asset 的 `digest` 字段，不爬 checksum 文件。
 #
 # 跟踪的通道是 **alpha 线**，与 Android 端 NetProxy 对齐：NetProxy 的
 # .github/resources.json 用 tagPattern=^v[0-9].*-reF1nd$ 取 sort -V 最新 tag，常常
 # 拿到 v1.15.0-alpha.N。两边只有同一条线，内核的 eBPF 字段才一致、config 才能复用。
 # （以前这里读 stable-build-info.json，那条线停在 1.14.6，永远追不上 alpha。）
 #
-# 每 6 小时取一次 tag 列表，三道闸门全部通过才更新 main：
-#   1. 校验 tag/commit 与 eBPF 入站源码（scripts/update-sing-box-ebpf.py）
+# 每 6 小时取一次 release 列表，三道闸门全部通过才更新 main：
+#   1. 按 tagPattern 挑最新 release、取资产 digest、核对上游声明的 commit 里确有
+#      eBPF 入站（scripts/update-sing-box-ebpf.py）
 #   2. 在 builder 里用 makepkg 校验 PKGBUILD 与 .SRCINFO 一致（scripts/check-package.sh）
-#   3. 先构建候选包，build-in-arch.sh 的 smoke 阶段会对它跑运行时校验
+#   3. 先打出候选包并核对产物（build-in-arch.sh 的 smoke 阶段 + dist 校验）
 # 通过后把版本提交到 main，并显式请求 build.yml 重建发布 —— 没有人来点合并，也没有
 # PR。提交之后 build.yml 自己的发布闸门（verify-publish-inputs / runtime-verify /
 # repository-install-test）照常生效，所以这里的闸门是"别把编不出的版本写进 git"，
@@ -35,7 +37,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-24.04
-    # 候选包的 Go/eBPF 构建是长尾；第一轮真实更新会一次跑完"校验 + 构建 + 提交 +
+    # 候选包的下载/重打包是长尾；一轮真实更新会一次跑完"校验 + 构建 + 提交 +
     # 请求发布"，超时被砍在提交与 dispatch 之间会留下已提交但没人重建的版本，
     # 所以给足时间（与 refresh-rule-sets.yml 一致）。
     timeout-minutes: 60
@@ -56,8 +58,8 @@ jobs:
         id: update
         shell: bash
         env:
-          # Metadata comes from raw.githubusercontent.com (no quota) but the
-          # eBPF source probe hits api.github.com, whose anonymous quota is 60
+          # The release list, the asset digest and the eBPF source probe all hit
+          # api.github.com, whose anonymous quota is 60
           # requests/hour per runner IP. Without a token the 2026-11-24
           # scheduled run died with "HTTP Error 403: rate limit exceeded".
           GH_TOKEN: ${{ github.token }}
@@ -66,7 +68,7 @@ jobs:
           python3 scripts/update-sing-box-ebpf.py --apply
           if git diff --quiet -- packages/sing-box-ebpf/PKGBUILD packages/sing-box-ebpf/.SRCINFO; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
-            echo 'No newer stable reF1nd release; package files remain unchanged.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'No newer reF1nd release; package files remain unchanged.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           pkgver="$(sed -n 's/^pkgver=//p' packages/sing-box-ebpf/PKGBUILD)"
@@ -76,9 +78,9 @@ jobs:
             echo '### Automatic sing-box-ebpf update'
             echo
             echo "- New package version: $pkgver"
-            echo "- The newest reF1nd tag was picked with the same pattern NetProxy uses (\`^v[0-9].*-reF1nd\$\`)."
-            echo '- The tag was resolved to a source SHA and checked for the eBPF inbound registration and option types.'
-            echo '- The PKGBUILD/.SRCINFO pair is validated with makepkg and the package is built and runtime-verified in the builder before anything is committed.'
+            echo "- The newest reF1nd release was picked with the same pattern NetProxy uses (\`^v[0-9].*-reF1nd\$\`)."
+            echo '- Its amd64v3-glibc asset digest became the new sha256sums, and the commit named in the release body was checked for the eBPF inbound.'
+            echo '- The PKGBUILD/.SRCINFO pair is validated with makepkg and the repacked candidate is verified in the builder before anything is committed.'
             echo '- On success the bump is committed to main and build.yml is dispatched to rebuild and publish it.'
           } >> "$GITHUB_STEP_SUMMARY"
 
