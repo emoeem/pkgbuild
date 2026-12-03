@@ -1,15 +1,13 @@
 pkgbase = sing-box-ebpf
-	pkgdesc = The universal proxy platform with the experimental eBPF inbound (reF1nd fork, x86-64-v3 static build)
+	pkgdesc = The universal proxy platform with the experimental eBPF inbound (reF1nd fork, x86-64-v3 prebuilt)
 	pkgver = 1.15.0.alpha.16.ref1nd
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/reF1nd/sing-box
 	install = sing-box-ebpf.install
 	arch = x86_64
 	license = GPL-3.0-or-later
 	license = LicenseRef-sing-box-exception
-	makedepends = base-devel
-	makedepends = git
-	makedepends = go
+	depends = glibc
 	optdepends = sing-geosite-rule-set: GeoSite rule sets for domain matching
 	optdepends = sing-geoip-rule-set: GeoIP rule sets for IP matching
 	optdepends = networkmanager: Wi-Fi SSID/BSSID routing rule support via NetworkManager
@@ -18,8 +16,9 @@ pkgbase = sing-box-ebpf
 	conflicts = sing-box
 	conflicts = sing-box-git
 	conflicts = sing-box-bin
+	options = !strip
 	options = !debug
-	source = git+https://github.com/reF1nd/sing-box.git#tag=v1.15.0-alpha.16-reF1nd
-	sha256sums = SKIP
+	source = https://github.com/reF1nd/sing-box-releases/releases/download/v1.15.0-alpha.16-reF1nd/sing-box-1.15.0-alpha.16-reF1nd-linux-amd64v3-glibc.tar.gz
+	sha256sums = f07f62cae382cf2be08e23ed580fc31b76c1175738242292ab00c313fb38e1e0
 
 pkgname = sing-box-ebpf

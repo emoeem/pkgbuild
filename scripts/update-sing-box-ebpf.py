@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Pick the newest reF1nd tag and safely bump sing-box-ebpf.
+"""Pick the newest reF1nd release and safely bump sing-box-ebpf.
 
 跟踪的是 **alpha 线**，不是 stable：Android 端 NetProxy 用
 `.github/resources.json` 的 `tagPattern: ^v[0-9].*-reF1nd$` 取「所有 reF1nd tag 里
 sort -V 最大的那个」，于是常常拿到 v1.15.0-alpha.N 这种 stable 通道还没发布的版本。
 本包要和它复用同一套 config，就必须跟同一条线，否则两边内核的 eBPF 字段对不上。
 
-以前这里读 reF1nd/sing-box-releases 的 stable-build-info.json，那条线永远落后
+数据源是 **sing-box-releases** 仓库的 release（不是 sing-box 源码仓库的 tag）：
+本包打包的是那里的预编译产物，所以「有 tag」不等于「有包可打」——只有 release
+已经挂上目标 asset 时才值得升级。asset 的 sha256 直接取 GitHub 给的 `digest`
+字段，绝不从 checksum 文件里爬。
+
+以前这里读 sing-box-releases 的 stable-build-info.json，那条线永远落后
 （2026-12 时 stable 停在 1.14.6，alpha 已到 1.15.0-alpha.16），于是每 6 小时都
-判定「已是最新」，永远不会升到 NetProxy 在用的版本。现在直接查源码仓库的 tag 列表。
+判定「已是最新」，永远不会升到 NetProxy 在用的版本。改成看 release 列表后
+两条线都能覆盖：stable 只是 version_key 更小的候选。
 """
 from __future__ import annotations
 
@@ -16,18 +22,19 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+RELEASES_REPO = "reF1nd/sing-box-releases"
+RELEASES_API = f"https://api.github.com/repos/{RELEASES_REPO}/releases"
 SOURCE_REPO = "https://github.com/reF1nd/sing-box.git"
 RAW_SOURCE = "https://raw.githubusercontent.com/reF1nd/sing-box"
 API_SOURCE = "https://api.github.com/repos/reF1nd/sing-box/contents/protocol/ebpf"
 
-# 与 NetProxy 的 .github/resources.json 保持同一个正则：它决定「哪些 tag 算发布」。
+# 与 NetProxy 的 .github/resources.json 保持同一个正则：它决定「哪些 release 算发布」。
 # 允许 1.15.0-alpha.16-reF1nd 这种带预发布后缀的，也允许 1.14.6-reF1nd。
 TAG_PATTERN = re.compile(r"^v[0-9].*-reF1nd$")
 # 版本号本身不带 `-reF1nd`（那是 tag 的通道后缀，由 TAG_PATTERN 负责）：
@@ -36,12 +43,19 @@ VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$")
 # 通道后缀：只有带它的 tag 才算 reF1nd 的发布。
 CHANNEL_SUFFIX = "-reF1nd"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-# `git ls-remote --tags` 会同时给出轻量 tag 与附注 tag 的 ^{} 行；后者才是 commit。
-TAGS_URL = API_SOURCE.rsplit("/contents/", 1)[0] + "/tags"
+CHECKSUM_RE = re.compile(r"^[0-9a-f]{64}$")
+
+# 本包只打包这一个资产：x86-64-v3 + glibc 动态链接。musl 变体额外带 with_musl
+# 标签、与本机 ABI 不符；非 v3 变体留给不支持 AVX2 的机器，本仓库不覆盖。
+ASSET_SUFFIX = "-linux-amd64v3-glibc.tar.gz"
+# release body 的表格里固定写着一行 `| sing-box Commit | [<sha>](...) |`，
+# 那是本次构建实际用的源码 commit，比 tag 更能锁死产物身份。
+# body 里的形态是 `| sing-box Commit | [\`<sha>\`](https://...) |`，sha 外面还套了反引号。
+COMMIT_IN_BODY = re.compile(r"sing-box Commit\s*\|\s*\[\s*`?([0-9a-f]{40})`?\s*\]")
 
 
 # HTTP statuses worth retrying on a scheduled poll; anything else (404 on a
-# vanished tag, 401 on a bad token) is a real problem and must page us.
+# vanished release, 401 on a bad token) is a real problem and must page us.
 TRANSIENT_HTTP_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 FETCH_ATTEMPTS = 3
 FETCH_BACKOFF_SECONDS = (5, 15)
@@ -89,7 +103,7 @@ def _fetch(url: str, read):
     for attempt in range(1, FETCH_ATTEMPTS + 1):
         request = urllib.request.Request(url, headers=request_headers())
         try:
-            with urllib.request.urlopen(request, timeout=20) as response:
+            with urllib.request.urlopen(request, timeout=30) as response:
                 return read(response)
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
             if attempt == FETCH_ATTEMPTS or not transient_error(exc):
@@ -161,67 +175,117 @@ def tag_to_pkgver(tag: str) -> str:
     return version.replace("-", ".") + ".ref1nd"
 
 
-def fetch_tags() -> list[str]:
-    """拉全量 reF1nd tag（分页），只留 tagPattern 命中的。"""
-    tags: list[str] = []
+def asset_name(tag: str) -> str:
+    """本包要的那个资产文件名（上游资产名不带 tag 的前导 `v`）。"""
+    return f"sing-box-{tag.removeprefix('v')}{ASSET_SUFFIX}"
+
+
+def asset_url(tag: str) -> str:
+    return f"https://github.com/{RELEASES_REPO}/releases/download/{tag}/{asset_name(tag)}"
+
+
+def fetch_releases(api: str = RELEASES_API) -> list[dict]:
+    """拉全量 release（分页）。stable 与 alpha 都在同一个列表里，靠 version_key 区分。"""
+    releases: list[dict] = []
     page = 1
     while True:
-        batch = fetch_json(f"{TAGS_URL}?per_page=100&page={page}")
+        batch = fetch_json(f"{api}?per_page=100&page={page}")
         if not isinstance(batch, list):
-            raise ValueError(f"unexpected tags payload for page {page}")
+            raise ValueError(f"unexpected releases payload for page {page}")
         if not batch:
             break
-        tags.extend(entry["name"] for entry in batch if isinstance(entry, dict) and "name" in entry)
+        releases.extend(entry for entry in batch if isinstance(entry, dict))
         if len(batch) < 100:
             break
         page += 1
-    return [tag for tag in tags if TAG_PATTERN.fullmatch(tag)]
+    return releases
 
 
-def newest_tag(tags: list[str]) -> str:
-    """按 version_key 取最新；平局时用字符串序兜底，保证结果稳定。
+def publishable(release: dict) -> str | None:
+    """release 的版本号（不含通道后缀）；不该参与比较的返回 None。
 
-    这里再过滤一次 TAG_PATTERN：fetch_tags() 已经筛过，但这个函数是公开入口，
-    直接喂原始 tag 列表时也不能把 `v1.15.0-alpha.16`（缺 -reF1nd）这种当成发布。
+    draft 没有最终资产，prerelease 标志则不能用来过滤——reF1nd 把 alpha 线全部
+    标成 prerelease，而那正是本包要跟的通道。判据只有 TAG_PATTERN。
+    """
+    if release.get("draft"):
+        return None
+    tag = release.get("tag_name") or ""
+    if not TAG_PATTERN.fullmatch(tag):
+        return None
+    return tag.removeprefix("v").removesuffix(CHANNEL_SUFFIX)
+
+
+def newest_release(releases: list[dict]) -> tuple[str, str]:
+    """返回 (tag, version)。按 version_key 取最新，平局用 tag 字符串序保证稳定。
+
+    注意不能直接取列表第一个：GitHub 按 published_at 排序，stable 通道补发一个
+    1.14.x 就会排到 alpha 前面（实测 v1.15.0-alpha.16, alpha.15, 1.14.6,
+    alpha.14, 1.14.4 就是这个顺序）。
     """
     candidates = []
-    for tag in tags:
-        if not TAG_PATTERN.fullmatch(tag):
+    for release in releases:
+        version = publishable(release)
+        if version is None:
             continue
         try:
-            candidates.append((version_key(tag.removeprefix("v").removesuffix("-reF1nd")), tag))
+            candidates.append((version_key(version), release["tag_name"], version))
         except ValueError:
             continue
     if not candidates:
-        raise ValueError("no reF1nd tag matched the release pattern")
-    return max(candidates)[1]
+        raise ValueError("no reF1nd release matched the release pattern")
+    _, tag, version = max(candidates)
+    return tag, version
 
 
-def resolve_tag_sha(tag: str) -> str:
-    """tag -> commit sha（附注 tag 取 ^{} 那行）。"""
-    result = subprocess.run(
-        ["git", "ls-remote", SOURCE_REPO, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
-        capture_output=True, text=True, check=True, timeout=60,
-    )
-    shas = [line.split()[0] for line in result.stdout.splitlines() if line.split()]
-    if not shas:
-        raise ValueError(f"{tag} is not present in {SOURCE_REPO}")
-    # 有 ^{} 行就用它（指向真正的 commit），否则就是轻量 tag 本身
-    return shas[-1]
+def pick_asset(release: dict) -> tuple[str, str]:
+    """从 release 里取本包要的资产，返回 (下载 URL, sha256)。
+
+    sha256 取 GitHub 自己算的 `digest` 字段。上游没有单独的 checksum 文件，
+    而 `digest` 是资产上传后由 GitHub 计算的，比爬任何第三方校验更有权威性。
+    """
+    tag = release["tag_name"]
+    wanted = asset_name(tag)
+    by_name = {
+        asset.get("name"): asset
+        for asset in release.get("assets") or []
+        if isinstance(asset, dict)
+    }
+    asset = by_name.get(wanted)
+    if asset is None:
+        known = ", ".join(sorted(name for name in by_name if name)) or "<none>"
+        raise ValueError(f"{tag} has no {wanted} asset (assets: {known})")
+    if asset.get("state") != "uploaded":
+        raise ValueError(f"{tag}/{wanted} is not fully uploaded yet (state={asset.get('state')!r})")
+
+    digest = asset.get("digest") or ""
+    algorithm, _, value = digest.partition(":")
+    if algorithm != "sha256":
+        raise ValueError(f"{tag}/{wanted} has no sha256 digest (got {digest!r})")
+    if not CHECKSUM_RE.fullmatch(value):
+        raise ValueError(f"{tag}/{wanted} has a malformed sha256 digest {value!r}")
+
+    url = asset.get("browser_download_url") or asset_url(tag)
+    return url, value
 
 
-def validate_release(version: str, source_sha: str) -> str:
+def release_commit(release: dict) -> str:
+    """release body 里写的 sing-box 源码 commit。"""
+    match = COMMIT_IN_BODY.search(release.get("body") or "")
+    if not match:
+        raise ValueError(f"{release.get('tag_name')} does not name the sing-box commit it was built from")
+    return match.group(1)
+
+
+def validate_release(version: str, source_sha: str) -> None:
+    """确认这个 commit 真的存在，且它的源码里有 eBPF 入站。
+
+    打包的是别人的二进制，代码本身没法逐行看，但至少能确认「上游声明的 commit
+    里确实有 with_ebpf 的注册代码」——否则就会打出一个名叫 ebpf 却没有 ebpf 的包。
+    """
     version_tuple(version)
     if not SHA_RE.fullmatch(source_sha):
         raise ValueError(f"invalid source_sha for {version}: {source_sha!r}")
     tag = f"v{version}"
-    result = subprocess.run(
-        ["git", "ls-remote", SOURCE_REPO, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
-        capture_output=True, text=True, check=True, timeout=30,
-    )
-    tag_shas = {line.split()[0] for line in result.stdout.splitlines() if line.split()}
-    if source_sha not in tag_shas:
-        raise ValueError(f"release metadata SHA {source_sha} does not match {tag} tag ({sorted(tag_shas)})")
 
     include = fetch_text(f"{RAW_SOURCE}/{source_sha}/include/ebpf.go")
     option = fetch_text(f"{RAW_SOURCE}/{source_sha}/option/ebpf.go")
@@ -232,10 +296,16 @@ def validate_release(version: str, source_sha: str) -> str:
     entries = fetch_json(f"{API_SOURCE}?ref={source_sha}")
     if not isinstance(entries, list) or not entries:
         raise ValueError(f"{tag} has no protocol/ebpf source directory")
-    return tag
 
 
-def update_files(root: Path, tag: str, source_sha: str, version: str) -> bool:
+def update_files(
+    root: Path,
+    tag: str,
+    source_sha: str,
+    version: str,
+    url: str,
+    checksum: str,
+) -> bool:
     pkgbuild_path = root / "packages/sing-box-ebpf/PKGBUILD"
     srcinfo_path = root / "packages/sing-box-ebpf/.SRCINFO"
     pkgbuild = pkgbuild_path.read_text(encoding="utf-8")
@@ -247,28 +317,39 @@ def update_files(root: Path, tag: str, source_sha: str, version: str) -> bool:
         print(f"release {version} is older than pinned {current_version}; no change")
         return False
     if new_key == old_key:
+        # 同版本换资产 = 上游重传了产物。悄悄改 sha256 会让「这个 tag 的字节」
+        # 变成两个不同的东西，必须人工确认后手动 pin。
         if current_sha != source_sha or current_tag != tag:
             raise ValueError("version matches PKGBUILD but tag/commit differs; refusing silent tag movement")
+        if checksum not in pkgbuild:
+            raise ValueError(
+                f"{tag} still publishes {version} but with a different sha256 {checksum}; "
+                "refusing to silently repin a published tag"
+            )
         print(f"sing-box-ebpf is already current: {current_pkgver} ({current_sha})")
         return False
 
     pkgver = tag_to_pkgver(tag)
     replacements = [
         (r"(?m)^_tag=.*$", f"_tag={tag}"),
-        (r"(?m)^_commit=[0-9a-f]{40}.*$", f"_commit={source_sha}   # verified against {tag}"),
+        (r"(?m)^_commit=[0-9a-f]{40}.*$", f"_commit={source_sha}   # release 里 Revision 字段，check() 会核对"),
         (r"(?m)^pkgver=.*$", f"pkgver={pkgver}"),
         (r"(?m)^pkgrel=.*$", "pkgrel=1"),
+        (r"(?m)^source=\(.*\)$", f'source=("{url}")'),
+        (r"(?m)^sha256sums=\(.*\)$", f"sha256sums=('{checksum}')"),
     ]
     updated = pkgbuild
     for pattern, replacement in replacements:
         updated, count = re.subn(pattern, replacement, updated)
         if count != 1:
             raise ValueError(f"expected one PKGBUILD match for {pattern!r}, got {count}")
+
     updated_srcinfo = srcinfo_path.read_text(encoding="utf-8")
     src_replacements = [
         (r"(?m)^\tpkgver = .*?$", f"\tpkgver = {pkgver}"),
         (r"(?m)^\tpkgrel = .*?$", "\tpkgrel = 1"),
-        (r"(?m)^\tsource = git\+https://github\.com/reF1nd/sing-box\.git#tag=.*?$", f"\tsource = git+https://github.com/reF1nd/sing-box.git#tag={tag}"),
+        (r"(?m)^\tsource = .*?$", f"\tsource = {url}"),
+        (r"(?m)^\tsha256sums = .*?$", f"\tsha256sums = {checksum}"),
     ]
     for pattern, replacement in src_replacements:
         updated_srcinfo, count = re.subn(pattern, replacement, updated_srcinfo)
@@ -279,7 +360,7 @@ def update_files(root: Path, tag: str, source_sha: str, version: str) -> bool:
         return False
     pkgbuild_path.write_text(updated, encoding="utf-8")
     srcinfo_path.write_text(updated_srcinfo, encoding="utf-8")
-    print(f"prepared sing-box-ebpf update: {current_pkgver} -> {pkgver} ({tag}, {source_sha})")
+    print(f"prepared sing-box-ebpf update: {current_pkgver} -> {pkgver} ({tag}, {source_sha}, {checksum})")
     return True
 
 
@@ -287,18 +368,19 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--apply", action="store_true", help="update PKGBUILD and .SRCINFO after validation")
+    parser.add_argument(
+        "--releases-url",
+        default=RELEASES_API,
+        help=argparse.SUPPRESS,
+    )
     args = parser.parse_args()
 
-    # 1) 从 tag 列表里挑最新（与 NetProxy 的 tagPattern + sort -V 同义）。
-    tags = fetch_tags()
-    if not tags:
-        print("no reF1nd tag matched the release pattern; leaving sing-box-ebpf unchanged")
-        return 0
-    tag = newest_tag(tags)
-    version = tag.removeprefix("v").removesuffix("-reF1nd")
-    print(f"newest reF1nd release tag: {tag} (of {len(tags)} candidates)")
+    # 1) 从 release 列表里挑最新（与 NetProxy 的 tagPattern + sort -V 同义）。
+    releases = fetch_releases(args.releases_url)
+    tag, version = newest_release(releases)
+    print(f"newest reF1nd release: {tag} (of {len(releases)} published releases)")
 
-    # 2) 版本没动就早退，省掉两次 HTTP 探针。
+    # 2) 版本没动就早退，省掉后面的 HTTP 探针。
     pkgbuild_path = args.root / "packages/sing-box-ebpf/PKGBUILD"
     current_tag, current_sha, current_pkgver, current_version = current_values(
         pkgbuild_path.read_text(encoding="utf-8")
@@ -307,24 +389,26 @@ def main() -> int:
         print(f"sing-box-ebpf is already current: {current_pkgver} ({current_sha})")
         return 0
     if version_key(version) < version_key(current_version):
-        print(f"newest upstream tag {tag} is older than pinned {current_tag}; no change")
+        print(f"newest upstream release {tag} is older than pinned {current_tag}; no change")
         return 0
 
-    # 3) tag -> commit，再校验这个 commit 真的带 eBPF 入站。
-    source_sha = resolve_tag_sha(tag)
-    print(f"{tag} -> {source_sha}")
+    # 3) 取资产与 digest，再确认上游声明的 commit 里真的有 eBPF 入站。
+    release = next(item for item in releases if item.get("tag_name") == tag)
+    url, checksum = pick_asset(release)
+    source_sha = release_commit(release)
+    print(f"{tag} -> {source_sha} ({url})")
     validate_release(version, source_sha)
 
     if args.apply:
-        update_files(args.root, tag, source_sha, version)
+        update_files(args.root, tag, source_sha, version, url, checksum)
     else:
-        print(f"validated release: {version} ({tag}, {source_sha}); run with --apply to update")
+        print(f"validated release: {version} ({tag}, {source_sha}, {checksum}); run with --apply to update")
     return 0
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, StopIteration, urllib.error.URLError, json.JSONDecodeError) as exc:
         print(f"sing-box-ebpf updater: {exc}", file=sys.stderr)
         raise SystemExit(2)

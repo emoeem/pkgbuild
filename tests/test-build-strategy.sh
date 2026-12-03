@@ -72,7 +72,10 @@ shopt -u nullglob
 echo "ok: $declared/14 packages declare a legal strategy"
 
 printf '%s\n' '4: repack/data members match the audit classification'
-expected_repack='dsh-desktop-linux filee-bin trae-cn-appimage vapoursynth-plugin-mlrt-ncnn-runtime'
+# sing-box-ebpf 2026-12-03 从 source 改为 binary-repack（重打包 reF1nd 的
+# amd64v3-glibc 预编译产物），所以它进入了 defer 集合：上游资产换了才重建，
+# 下游 soname/依赖漂移不再触发它。这个清单是审计分类的快照，改动必须是有意的。
+expected_repack='dsh-desktop-linux filee-bin sing-box-ebpf trae-cn-appimage vapoursynth-plugin-mlrt-ncnn-runtime'
 expected_data='sing-box-rule-sets'
 actual="$(for pkg_dir in "$root"/packages/*/; do
     value="$(build_strategy_of "$pkg_dir")" || continue

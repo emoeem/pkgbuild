@@ -1,2 +1,3 @@
-source
-# Go source build from the pinned reF1nd tag (CGO_ENABLED=0); rebuilds on drift like any source package.
+binary-repack
+# Repackages the prebuilt amd64v3-glibc asset from reF1nd/sing-box-releases;
+# there is no go build here, so sysroot drift waits for a new upstream asset.

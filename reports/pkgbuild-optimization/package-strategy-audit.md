@@ -34,7 +34,7 @@
 |---|---|---|
 | ffmpeg-full | source | 源码编译，pkgrel 自动递增合法（E3） |
 | mpeghdec / quirc | source | AUR 源码包 |
-| sing-box-ebpf | source（pin commit） | `PKGBUILD` header + `prepare()` 锁 `_commit`，`CURRENT-STATUS.md:10` 的 A 决策 |
+| sing-box-ebpf | binary-repack | 2026-12-03 起重打包 `reF1nd/sing-box-releases` 的 `amd64v3-glibc` 预编译产物（源 tarball 不再由本仓库编译）；审计时的 A 决策（source + pin `_commit`）已退役。`_commit` 仍 pin，但只用于 `check()` 核对上游声明的 revision |
 | sing-box-panel | source | 本仓库源码 + pin 的 zashboard 归档 |
 | linuxqq-wayland-fix-git / scx-scheds-git / svt-jpeg-xs-git / xclip-git | vcs | 均带 `pkgver()`；VCS 的版本语义（makepkg pkgver 重算、pkgrel 重置为 1）已被 `verify-publish-inputs.sh:146-156` 处理 |
 | dsh-desktop-linux | binary-repack | repack 上游 Arch 资产（`PKGBUILD:6-12`），已有 `.pkgrel-floor-skip` |
