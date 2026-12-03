@@ -46,6 +46,20 @@ def function_body(name: str) -> str:
     return match.group(1)
 
 
+def executable_lines(body: str) -> list[str]:
+    """Drop blank lines and shell comments.
+
+    Only for assertions about what the code *does*. A first version of the
+    release/LDFLAGS check below matched the explanatory comment and stayed green
+    while the actual read was replaced with an empty string — so assertions about
+    behaviour have to look at executable lines.
+    """
+    return [
+        line for line in body.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
 class BuildModeTests(unittest.TestCase):
     def test_source_is_the_pinned_git_tag(self):
         self.assertRegex(pkgbuild(), SOURCE_RE)
@@ -66,6 +80,53 @@ class BuildModeTests(unittest.TestCase):
         self.assertRegex(pkgbuild(), re.compile(r"^    with_ebpf$", re.MULTILINE))
         # The tag list is this package's own, not upstream's build.yml.
         self.assertIn("go version -m sing-box | grep -q 'with_ebpf'", build)
+
+    def test_badlinkname_is_kept_and_the_linker_allowance_comes_from_upstream(self):
+        """badlinkname 必须留在标签里，Go 1.27 的链接期问题靠 -checklinkname=0 解决。
+
+        2026-12-03 定位：Go 1.27 起 service/oomkiller 的两份 //go:linkname 变体都会
+        命中 std 内部符号（encoding/json.encoderCache 与
+        encoding/json/v2.lookupArshalerCache），报 "invalid reference to ..."。
+        以前的修法是删掉 badlinkname 走 badcleanup_stub.go —— 那等于丢掉 OOM 兜底，
+        且与 NetProxy 的 buildTags（含 badlinkname）不一致，配置无法复用。
+        正确修法是补上上游 release/LDFLAGS 里的 -checklinkname=0。
+        """
+        text = pkgbuild()
+        self.assertRegex(text, re.compile(r"^    badlinkname$", re.MULTILINE))
+        build = function_body("build")
+        # 从上游 LDFLAGS 取，而不是手抄一行 -checklinkname=0。
+        # 必须查可执行行：注释里也写着 release/LDFLAGS，只 assertIn 会假绿。
+        code = "\n".join(executable_lines(build))
+        self.assertIn("$(cat release/LDFLAGS)", code)
+        self.assertIn("buildvcs=false", build)
+        # 产物必须真的带 badlinkname，否则标签被静默降级
+        self.assertIn("go version -m sing-box | grep -q 'badlinkname'", build)
+
+    def test_prepare_refuses_a_tree_without_the_linker_allowance(self):
+        """上游若改了 LDFLAGS 却没修 linkname 写法，要在 prepare 就失败。"""
+        prepare = function_body("prepare")
+        code = "\n".join(executable_lines(prepare))
+        self.assertIn("{ printf 'sing-box-ebpf: %s 缺少 release/LDFLAGS\\n'", code)
+        self.assertIn("-checklinkname=0", code)
+        self.assertIn("return 1", code)
+
+    def test_tags_match_netproxys_build_tags(self):
+        """与 NetProxy `.github/resources.json` 的 buildTags 对齐才有复用配置的意义。"""
+        for tag in (
+            "with_quic",
+            "with_utls",
+            "with_clash_api",
+            "with_tailscale",
+            "badlinkname",
+            "tfogo_checklinkname0",
+            "with_ebpf",
+        ):
+            with self.subTest(tag=tag):
+                self.assertRegex(pkgbuild(), re.compile(rf"^    {tag}$", re.MULTILINE))
+
+    def test_naive_outbound_stays_out(self):
+        """with_naive_outbound 在 CGO_ENABLED=0 下编不过（cronet-go 无 linux 静态文件）。"""
+        self.assertNotRegex(pkgbuild(), re.compile(r"^    with_naive_outbound$", re.MULTILINE))
 
     def test_srcinfo_source_matches_the_pinned_tag(self):
         tag = TAG_RE.search(pkgbuild())

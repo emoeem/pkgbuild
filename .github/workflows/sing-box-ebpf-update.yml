@@ -1,9 +1,14 @@
-name: Track reF1nd sing-box stable releases
+name: Track reF1nd sing-box releases
 
-# reF1nd 的 release 产物发在 reF1nd/sing-box-releases（不在源码仓库），其 Linux 静态
-# 构建其实已经带 with_ebpf；本仓库的 sing-box-ebpf 目前仍选择自己编（CGO_ENABLED=0
-# 纯 Go 静态 + _commit 钉死源码），所以一次更新 = 换 tag/commit 后重新构建。
-# 这里每 6 小时比对 reF1nd 的 stable-build-info.json，三道闸门全部通过才更新 main：
+# 本仓库的 sing-box-ebpf 选择自己编（CGO_ENABLED=0 纯 Go 静态 + _commit 钉死源码），
+# 所以一次更新 = 换 tag/commit 后重新构建。
+#
+# 跟踪的通道是 **alpha 线**，与 Android 端 NetProxy 对齐：NetProxy 的
+# .github/resources.json 用 tagPattern=^v[0-9].*-reF1nd$ 取 sort -V 最新 tag，常常
+# 拿到 v1.15.0-alpha.N。两边只有同一条线，内核的 eBPF 字段才一致、config 才能复用。
+# （以前这里读 stable-build-info.json，那条线停在 1.14.6，永远追不上 alpha。）
+#
+# 每 6 小时取一次 tag 列表，三道闸门全部通过才更新 main：
 #   1. 校验 tag/commit 与 eBPF 入站源码（scripts/update-sing-box-ebpf.py）
 #   2. 在 builder 里用 makepkg 校验 PKGBUILD 与 .SRCINFO 一致（scripts/check-package.sh）
 #   3. 先构建候选包，build-in-arch.sh 的 smoke 阶段会对它跑运行时校验
@@ -13,8 +18,7 @@ name: Track reF1nd sing-box stable releases
 # 不是发布许可。
 on:
   schedule:
-    # 6 小时一次；stable-build-info.json 只在 reF1nd 发稳定版时才变，绝大多数运行
-    # 停在第一步的 changed=false。
+    # 6 小时一次；reF1nd 打新 tag 时才会变，绝大多数运行停在第一步的 changed=false。
     - cron: '37 */6 * * *'
   workflow_dispatch:
 
@@ -48,7 +52,7 @@ jobs:
           # 推送用显式 extraheader（见提交步骤），凭据不留在 .git/config 里。
           persist-credentials: false
 
-      - name: Validate stable release and prepare package update
+      - name: Resolve newest release and prepare package update
         id: update
         shell: bash
         env:
@@ -72,8 +76,8 @@ jobs:
             echo '### Automatic sing-box-ebpf update'
             echo
             echo "- New package version: $pkgver"
-            echo '- The upstream tag and source SHA were matched against stable-build-info.json.'
-            echo '- The release source was checked for the eBPF inbound registration and option types.'
+            echo "- The newest reF1nd tag was picked with the same pattern NetProxy uses (\`^v[0-9].*-reF1nd\$\`)."
+            echo '- The tag was resolved to a source SHA and checked for the eBPF inbound registration and option types.'
             echo '- The PKGBUILD/.SRCINFO pair is validated with makepkg and the package is built and runtime-verified in the builder before anything is committed.'
             echo '- On success the bump is committed to main and build.yml is dispatched to rebuild and publish it.'
           } >> "$GITHUB_STEP_SUMMARY"

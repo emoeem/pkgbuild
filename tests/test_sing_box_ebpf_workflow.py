@@ -64,9 +64,31 @@ class UnattendedPublishTests(unittest.TestCase):
     def test_update_step_authenticates_the_api_probe(self):
         # The eBPF source probe hits api.github.com; the anonymous quota is 60
         # requests/hour per runner IP and run 45295926066 died at 403 rate limit
-        # exceeded because this step had no token.
-        block = step_block("Validate stable release and prepare package update")
+        # exceeded because this step had no token. It now also lists tags through
+        # the same API, which raises the call count — the token matters more.
+        block = step_block("Resolve newest release and prepare package update")
         self.assertIn("GH_TOKEN: $" + "{{ github.token }}", block)
+
+    def test_updater_follows_the_alpha_channel_not_stable_metadata(self):
+        """跟踪 alpha 线是与 NetProxy 对齐的前提，不是可选项。
+
+        NetProxy 的 .github/resources.json 用 `^v[0-9].*-reF1nd$` 取 sort -V 最新 tag，
+        常常落在 v1.15.0-alpha.N；若本包退回去读 stable-build-info.json，就会一直停在
+        1.14.x，两边 eBPF 字段对不上、config 无法复用。注释里保留这段历史可以，
+        但**可执行的步骤**里不能再引用那份 metadata。
+        """
+        for line in workflow_text().splitlines():
+            stripped = line.lstrip()
+            if stripped.startswith("#") or not stripped:
+                continue
+            self.assertNotIn(
+                "stable-build-info.json",
+                line,
+                "executable workflow lines must not read the stale stable metadata",
+            )
+        block = step_block("Resolve newest release and prepare package update")
+        self.assertIn("scripts/update-sing-box-ebpf.py --apply", block)
+        self.assertIn("reF1nd tag", block)
 
     def test_metadata_gate_runs_makepkg_through_the_builder(self):
         block = step_block("Validate package metadata")
