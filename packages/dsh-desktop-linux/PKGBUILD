@@ -16,7 +16,7 @@
 # .SRCINFO from the newest release that ships the x86_64 asset).
 
 pkgname=dsh-desktop-linux
-pkgver=0.2.3alpha3
+pkgver=0.2.3alpha4
 pkgrel=1
 pkgdesc='Official DeepSeek Harness desktop application (Electron shell around a bundled dsh runtime)'
 arch=('x86_64')
@@ -55,7 +55,7 @@ source=("${_asset}::${_upstream}/v${pkgver}/${_asset}")
 # The source *is* a built package; without this makepkg would unpack it into
 # $srcdir and leave the 1.1 GiB payload lying around twice.
 noextract=("${_asset}")
-sha256sums=('18655811175e0684d54d7d6698c5653b4c17032686adb9b796277dafd1cc7720')
+sha256sums=('4156e77a56302e68be1a01dfe6780dc63ee812a9f6fd52c02ca535ef9585801b')
 
 build() {
     # Nothing compiles. Check that the downloaded asset really is the package
