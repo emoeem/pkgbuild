@@ -29,13 +29,19 @@ git -C "$cache_dir/xclip" -c safe.bareRepository=all remote add origin https://g
 bash "$root/scripts/validate-source-cache.sh" "$package_dir" "$cache_dir"
 [[ -d "$cache_dir/xclip/.git" ]] || fail 'matching Git source cache was removed'
 
-printf '%s\n' '2/5: verify CUDA builder supplies the nvcc host compiler required by ffmpeg-full'
-grep -Fq -- 'packages="$packages cuda gcc15"' "$root/.github/builder/Dockerfile" \
-    || fail 'CUDA builder does not install gcc15 for nvcc'
+printf '%s\n' '2/5: verify CUDA builder supplies an nvcc host compiler ffmpeg-full can use'
+grep -Fq -- 'packages="$packages cuda"' "$root/.github/builder/Dockerfile" \
+    || fail 'CUDA builder does not install the cuda toolkit for nvcc'
+# The builder image is a rolling base whose gcc is the host compiler now that
+# CUDA accepts it, so nothing may pin a second, separately packaged toolchain:
+# `gcc15` left CachyOS/extra and archlinuxcn in 2026-12 and the unpinned
+# pacman -S for it failed every ffmpeg-full build with "target not found".
+! grep -Fq -- 'gcc15' "$root/.github/builder/Dockerfile" \
+    || fail 'CUDA builder pins gcc15, which no configured repository provides'
 grep -Fq -- "'cuda'" "$root/packages/ffmpeg-full/PKGBUILD" \
     || fail 'ffmpeg-full does not declare CUDA build dependency'
-grep -Fq -- 'NVCC_CCBIN=/usr/bin/g++-15' "$root/scripts/build-in-arch.sh" \
-    || fail 'ffmpeg-full builder path does not pin nvcc to GCC 15'
+! grep -Fq -- 'NVCC_CCBIN=' "$root/scripts/build-in-arch.sh" \
+    || fail 'ffmpeg-full builder path pins nvcc to a host compiler path that may not exist'
 printf '%s\n' '3/5: verify local Zen 3 performance profile and RTX 4050 CUDA target'
 grep -Fq -- '-march=znver3 -mtune=znver3 -O3' "$root/config/emo-native-flags.conf" || fail 'local Zen 3 profile missing'
 # Published ffmpeg-full artifacts have to stay usable on every x86-64-v3

@@ -171,7 +171,6 @@ as_builder() {
     if [[ "$package_name" == "ffmpeg-full" ]]; then
         environment+=(
             "CUDA_PATH=/opt/cuda"
-            "NVCC_CCBIN=/usr/bin/g++-15"
             "PATH=/usr/lib/ccache/bin:/opt/cuda/bin:${PATH}"
         )
     fi
@@ -295,13 +294,16 @@ chmod 0755 /usr/local/bin/pacman
 if [[ "$package_name" == "ffmpeg-full" ]]; then
     # Resolve virtual/provider dependencies non-interactively and pin them to
     # the same concrete packages selected by this local CachyOS-v3 profile.
-    # gcc15: NVCC_CCBIN below points at /usr/bin/g++-15, and the builder image
-    # is a rolling tag whose base has already moved to GCC 16 — nvcc's
-    # supported-host-compiler list lags behind Arch's gcc, so the pinned
-    # compiler package must be installed explicitly or configure dies at
-    # "failed checking for nvcc" (local run 2026-11-22, image without g++-15).
+    # No gcc15 here: CUDA 13.5 accepts GCC 16 as host compiler, so nvcc runs
+    # against the image's own gcc and no second toolchain is installed. When
+    # CUDA's supported-host list lags behind Arch's gcc again, the pin has to
+    # come back as NVCC_CCBIN plus an available compiler package — but it must
+    # be installable from the configured repos: `gcc15` disappeared from
+    # CachyOS/extra and archlinuxcn on 2026-12, and the unconditional
+    # `pacman -S gcc15` turned every ffmpeg-full build into
+    # "error: target not found" (run 2026-12-07).
     retry_transient 3 20 -- pacman -S --needed --noconfirm \
-        gcc15 sdl2-compat libglvnd l-smash onetbb tevent \
+        sdl2-compat libglvnd l-smash onetbb tevent \
         tesseract-data-eng tesseract-data-osd
 fi
 # PKGBUILD 声明的 conflicts 若已被镜像提供(基础镜像随上游滚动更新,例如

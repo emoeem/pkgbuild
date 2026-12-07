@@ -185,7 +185,9 @@ GitHub Actions 使用 `actions/cache` 恢复 `.cache/pkgbuild`，缓存 key 按 
 
 Builder 同时启用官方 Chaotic-AUR 二进制仓库作为 AUR 依赖的预编译补充来源。这样 `ffmpeg-full` 等大型包不需要重复编译所有 AUR 依赖；本次验证中原先会进入 AUR 构建队列的 24 个依赖收敛到仅 4 个仍需从 AUR 构建。Chaotic-AUR 仅作为依赖来源，不替代 CachyOS-v3 基线，也不替代目标 package 自身构建。
 
-CI 根据 package 名称选择 CUDA builder；`ffmpeg-full` 和名称包含 `cuda` 的 package 使用 CUDA builder。CUDA builder 同时安装 `gcc15`，因为当前 CUDA 13.4 的 `nvcc` 会选择 GCC 15 作为 host compiler；本地验证要求 `nvcc`、`g++-15` 和 `cuda` package 可用。
+CI 根据 package 名称选择 CUDA builder；`ffmpeg-full` 和名称包含 `cuda` 的 package 使用 CUDA builder。CUDA builder 只安装 `cuda`，`nvcc` 直接用镜像自带的 `gcc` 当 host compiler：CUDA 13.5 起支持 GCC 16，不再需要额外装一套旧编译器（历史原因见下）。
+
+> 2026-12 之前这里装的是 `gcc15` 并把 `NVCC_CCBIN` 钉在 `/usr/bin/g++-15`，因为 CUDA 13.4 的 `nvcc` 只认到 GCC 15。CachyOS/extra 与 archlinuxcn 在 2026-12 下架 `gcc15` 之后，这条无条件 `pacman -S gcc15` 让每次 `ffmpeg-full` 构建都死在 `error: target not found`。现在 `nvcc` 与镜像同步滚到 GCC 16，只要 `tests/test-cachyos-environment.sh` 的 CUDA 编译冒烟测试能过，构建就不需要任何 host compiler 钉版。将来 CUDA 支持列表再次落后于 Arch 的 gcc 时，钉版必须改成一个仍在配置仓库里的编译器包，而不是凭旧路径写死。
 
 ### 环境一致性测试
 

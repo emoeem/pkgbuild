@@ -3,7 +3,7 @@
 ## 1. 包概况与现有质量资产
 
 - AUR 镜像包 + `scripts/overlays/ffmpeg-full.sh` 重放本地定制（libnpp 开启、cuda optdepends、pkgrel `.6` 下限只升不降、x86-64-v3 flag 块替换、vendored openapv 1.1 补丁对账）。overlay 幂等 + 锚点断言 + 失败即红，`test-sync-aur-packages.sh` 有覆盖。
-- 构建（`build-in-arch.sh:223-246`）：FFmpeg GPG key 指纹预验 + 提前 `makepkg --verifysource`；CUDA 环境（`CUDA_PATH=/opt/cuda`、`NVCC_CCBIN=/usr/bin/g++-15`、PATH 注入，:171-177）；虚拟依赖预解析（sdl2-compat/libglvnd/l-smash/onetbb/tevent/tesseract-data，:295-301）。
+- 构建（`build-in-arch.sh:223-246`）：FFmpeg GPG key 指纹预验 + 提前 `makepkg --verifysource`；CUDA 环境（`CUDA_PATH=/opt/cuda`、PATH 注入，:171-177）；虚拟依赖预解析（sdl2-compat/libglvnd/l-smash/onetbb/tevent/tesseract-data，:295-301）。
 - ABI 治理：发布后 `generate-abi-manifest.sh` 产清单 → `build.yml:88-96` 供 planner 漂移判定；`check-repository-sonames.sh` 每 2 小时对已发布包做 ELF NEEDED 检查；openvino liboapv 事故（CURRENT-STATUS.md:14-16）后发布闸门含 same-version 拒绝。
 - 重建风暴已治理（2026-11-10）：pkgrel-only 只报 NOTE、dispatch 24h 成功冷却 + SONAME urgent 豁免、planner 漂移仅 `all` 选择应用（`build-planner.py:176-196`）。
 
@@ -33,7 +33,7 @@ configure 目标功能与声明对照（`PKGBUILD:250-404`）：
 | 功能 | configure | 依赖声明 | 判定 |
 |---|---|---|---|
 | NVENC/NVDEC/CUVID | `--enable-nvenc/nvdec/cuvid/ffnvcodec`（:391,395-396） | makedep `ffnvcodec-headers`；optdepends `nvidia-utils` | ✅ 正确：headers 编译期，驱动运行期可选 |
-| CUDA/NVCC/NPP | `--enable-cuda-nvcc/cuda-llvm/libnpp`（:388-389,394） | makedep `cuda`；optdepends `cuda`（NPP 滤镜运行期） | ✅ 划分成立（overlay 注释 :24-27 有论证）；**注意 NVCC_CCBIN 锁 `/usr/bin/g++-15`（build-in-arch.sh:174）——gcc 主版本滚动后该路径消失会构建失败，需随 toolchain 更新** |
+| CUDA/NVCC/NPP | `--enable-cuda-nvcc/cuda-llvm/libnpp`（:388-389,394） | makedep `cuda`；optdepends `cuda`（NPP 滤镜运行期） | ✅ 划分成立（overlay 注释 :24-27 有论证）；`nvcc` 用镜像自带的 `gcc` 当 host compiler（CUDA 13.5 起支持 GCC 16），不再钉 `NVCC_CCBIN`——旧钉版 `/usr/bin/g++-15` 在 `gcc15` 下架后让构建直接失败 |
 | Vulkan/libplacebo | `--enable-vulkan/libplacebo`（:321,404） | depends `vulkan-icd-loader`、`libplacebo`；makedep `vulkan-headers`、`spirv-headers`、`glslang` | ✅ loader 运行期、headers 编译期 |
 | OpenCL | `--enable-opencl`（:398） | depends `ocl-icd`；makedep `opencl-headers` | ✅ loader 正确；ICD 驱动（intel-compute-runtime/rocm 等）未声明 optdepends——建议补一行说明运行条件（非缺陷） |
 | OpenVINO | `--enable-libopenvino`（:319） | depends `openvino` | ✅（历史上 openapv/liboapv 事故与 openvino SONAME 无 provides 有关，检测器已覆盖） |

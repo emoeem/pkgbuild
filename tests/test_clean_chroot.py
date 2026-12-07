@@ -20,7 +20,7 @@ class CleanChrootTests(unittest.TestCase):
         self.assertIn('base_packages=(base-devel gcc-objc ccache cachyos-mirrorlist cachyos-v3-mirrorlist chaotic-keyring chaotic-mirrorlist)', script)
         self.assertIn('export CARGO_HOME=/cache/cargo', script)
         self.assertIn('pacman.conf.pkgbuild-base', script)
-        self.assertIn('base_packages+=(cuda gcc15)', script)
+        self.assertIn('base_packages+=(cuda)', script)
         self.assertIn('baseline_name="baseline-${generation}-${architecture}-${fingerprint}"', script)
         self.assertIn('baseline_archive="$cache_dir/chroot/baselines/${baseline_name}.tar.zst"', script)
         self.assertIn('runtime_root="/tmp/pkgbuild-chroot-${fingerprint}"', script)

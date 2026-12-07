@@ -80,7 +80,7 @@ if [[ ! -f "$baseline/FINGERPRINT" || ! -x "$baseline/root/usr/bin/bash" ]]; the
         echo "Creating clean CachyOS-v3 chroot baseline $fingerprint"
         mkdir -p "$baseline"
         base_packages=(base-devel gcc-objc ccache cachyos-mirrorlist cachyos-v3-mirrorlist chaotic-keyring chaotic-mirrorlist)
-        if [[ "$builder_flavor" == 1 ]]; then base_packages+=(cuda gcc15); fi
+        if [[ "$builder_flavor" == 1 ]]; then base_packages+=(cuda); fi
         mkarchroot -C "$base_config" -c "$cache_dir/pacman" "$baseline/root" "${base_packages[@]}"
         install -d "$baseline/root/etc/makepkg.conf.d"
         [[ ! -f /etc/makepkg.conf.d/90-emo-native.conf ]] || install -m0644 /etc/makepkg.conf.d/90-emo-native.conf "$baseline/root/etc/makepkg.conf.d/90-emo-native.conf"

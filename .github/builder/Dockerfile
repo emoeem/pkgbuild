@@ -24,7 +24,7 @@ RUN sed -i '/^\[options\]$/a DisableSandboxNetwork' /etc/pacman.conf \
     # actionlint is here so tests/run-all.sh can lint the workflows inside the
     # same container that runs the rest of the suite.
     && packages='actionlint aria2 base-devel ccache curl core/gcc-objc devtools git gnupg jq namcap nvchecker shellcheck sudo' \
-    && if [ "$CUDA_BUILDER" = 1 ]; then packages="$packages cuda gcc15"; fi \
+    && if [ "$CUDA_BUILDER" = 1 ]; then packages="$packages cuda"; fi \
     && pacman -Syu --needed --noconfirm $packages \
     && install -d /etc/makepkg.conf.d \
     && printf '%s\n' \
