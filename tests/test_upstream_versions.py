@@ -38,8 +38,10 @@ class UpstreamVersionTests(unittest.TestCase):
         # Phase 4：lensfun/whisper.cpp 是 vendored 依赖，基线不来自 pkgver。
         # 与 packages/ffmpeg-full/.lensfun-pin 同 commit 更新
         # （76a0847：上游 37238fc，前值 52cf1a7 已随 pin 前进）。
+        # whisper-cpp 的基线是 pkgvar:_whispercpp_ver，所以 AUR 同步把
+        # _whispercpp_ver 抬版本时这两处字面量必须同步（50224ec: 1.9.5 -> 1.9.6）。
         self.assertEqual('37238fc', baselines['lensfun-master'])
-        self.assertEqual('1.9.5', baselines['whisper-cpp'])
+        self.assertEqual('1.9.6', baselines['whisper-cpp'])
         self.assertEqual('git', definitions['lensfun-master']['source'])
         self.assertTrue(definitions['lensfun-master']['use_commit'])
 
@@ -69,7 +71,7 @@ class UpstreamVersionTests(unittest.TestCase):
             self.assertEqual(expected, set(oldver))
             self.assertEqual('01bc7cc', oldver['svt-jpeg-xs-git'])
             self.assertEqual('37238fc', oldver['lensfun-master'])
-            self.assertEqual('1.9.5', oldver['whisper-cpp'])
+            self.assertEqual('1.9.6', oldver['whisper-cpp'])
 
     def test_github_token_env_injects_keyfile_for_nvchecker(self):
         # runner IP 池打满匿名 60 req/h 配额导致 github source 403;有
