@@ -133,7 +133,8 @@ jobs:
               # 内容去重:长期 blocked 的更新(如 mlrt 的 Linux 构件上游没发)
               # 不该每天重复评论;上游版本变了才追加一条。查 body 和全部评论:
               # 人工调查评论会顶到末尾,只看最后一条会漏判。
-              if ! gh issue view "$issue" --json body,comments --jq '.body, (.comments[].body)' | grep -qF -- "- Upstream: $upstream"; then
+              if ! grep -qF -- "- Upstream: $upstream" \
+                  < <(gh issue view "$issue" --json body,comments --jq '.body, (.comments[].body)'); then
                 gh issue comment "$issue" --body "$body"
               else
                 # 同一版本在上一轮已经报告过 = 滞后至少一天还没被消费。
@@ -143,7 +144,8 @@ jobs:
                 # 落地后立刻自愈,并在 issue 上留痕;对后者注释会说明真相。
                 # 限流:每报告版本只派发一次 —— 派发注释就是最后一条评论
                 # 时跳过,新版本报告会重置这个条件。
-                if ! gh issue view "$issue" --json comments --jq '.comments[-1].body' 2>/dev/null | grep -qF 'auto-sync dispatched'; then
+                if ! grep -qF 'auto-sync dispatched' \
+                    < <(gh issue view "$issue" --json comments --jq '.comments[-1].body' 2>/dev/null); then
                   if [[ "$route_kind" == "aur" ]]; then
                     gh workflow run sync.yml --repo "$GITHUB_REPOSITORY" -f packages="$package"
                     gh issue comment "$issue" --body "auto-sync dispatched for $package (sync.yml, packages=$package). The sync is transactional and per-package fault-isolated; it publishes only through the build gates."

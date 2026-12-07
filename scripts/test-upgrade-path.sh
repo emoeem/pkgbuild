@@ -125,7 +125,7 @@ if [[ "$package_name" == sing-box-ebpf ]]; then
     # sing-box 永远命中新包自己(2026-10-11 实测:事务里明明 removing
     # sing-box,检查却报 remains installed)。查精确包名列表才能判定上游
     # 包真的被移除。
-    if arch-nspawn "$work/root" pacman -Qq | grep -qx 'sing-box'; then
+    if grep -qx 'sing-box' < <(arch-nspawn "$work/root" pacman -Qq); then
         echo 'Upgrade path failed: official sing-box remains installed after installing sing-box-ebpf.' >&2
         exit 1
     fi

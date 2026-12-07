@@ -43,7 +43,7 @@ printf 'libc.so.6\nlibfixture.so.999\nlibfixture++.so.999\n' > "$tmp/providers-p
 # A localized environment used to translate the readelf label, turning every
 # NEEDED entry into an unmatched string ("共享库：[libfixture.so.999]").
 for candidate in zh_CN.UTF-8 zh_CN.utf8 ja_JP.UTF-8 de_DE.UTF-8 fr_FR.UTF-8; do
-  if locale -a 2>/dev/null | grep -qxF "$candidate"; then
+  if grep -qxF "$candidate" < <(locale -a 2>/dev/null); then
     LC_ALL="$candidate" "$root/scripts/check-elf-needed.sh" "$tmp" "$tmp/providers-plus"
     printf 'LC_ALL=%s regression check passed.\n' "$candidate"
     break

@@ -84,7 +84,7 @@ grep -q 'Dispatching stale packages: demo-stale' "$GITHUB_STEP_SUMMARY"
 grep -q 'gh workflow run build.yml .* -f packages=demo-stale' "$MOCK_LOG"
 # dispatch 出的 packages= 列表必须不含 repack/data：它们既不单独 dispatch，
 # 也不能被拼进任何一次批量 dispatch。
-if grep -E 'gh workflow run build.yml' "$MOCK_LOG" | grep -Eq 'demo-repack|demo-data'; then
+if grep -Eq 'demo-repack|demo-data' < <(grep -E 'gh workflow run build.yml' "$MOCK_LOG"); then
   printf 'FAIL: a repack/data package reached the dispatched build list\n' >&2
   grep -E 'gh workflow run build.yml' "$MOCK_LOG" >&2
   exit 1

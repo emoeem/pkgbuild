@@ -62,9 +62,9 @@ jobs:
             infrastructure_changed=false
             if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]]; then
               infrastructure_changed=true
-            elif git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" |
-                grep -Eq \
-                  '^(\.github/workflows/remove\.yml|scripts/create-repository\.sh)$'; then
+            elif grep -Eq \
+                '^(\.github/workflows/remove\.yml|scripts/create-repository\.sh)$' \
+                < <(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA"); then
               infrastructure_changed=true
             fi
 

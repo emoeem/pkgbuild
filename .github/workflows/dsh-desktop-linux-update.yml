@@ -136,7 +136,7 @@ jobs:
             bash /workspace/scripts/build-in-arch.sh
           test -s dist/SHA256SUMS
           (cd dist && sha256sum --check SHA256SUMS)
-          find dist -maxdepth 1 -type f -name 'dsh-desktop-linux-*.pkg.tar.zst' -print -quit | grep -q .
+          grep -q . < <(find dist -maxdepth 1 -type f -name 'dsh-desktop-linux-*.pkg.tar.zst' -print -quit)
           # build-in-arch.sh's smoke phase writes this; without it the candidate
           # was never runtime-verified and must not be committed.
           test -s dist/dsh-desktop-linux.runtime.json

@@ -49,7 +49,7 @@ grep -Fq -- '-march=znver3 -mtune=znver3 -O3' "$root/config/emo-native-flags.con
 # profile and must never inherit the builder host's -march=native.
 grep -Fq -- '-march=x86-64-v3 -mtune=generic' "$root/packages/ffmpeg-full/PKGBUILD" \
     || fail 'ffmpeg-full does not pin the portable x86-64-v3 baseline'
-if grep -v '^[[:space:]]*#' "$root/packages/ffmpeg-full/PKGBUILD" | grep -Fq -- '-march=native'; then
+if grep -Fq -- '-march=native' < <(grep -v '^[[:space:]]*#' "$root/packages/ffmpeg-full/PKGBUILD"); then
     fail 'ffmpeg-full inherits the builder host -march=native'
 fi
 grep -Fq -- '--enable-lto' "$root/packages/ffmpeg-full/PKGBUILD" || fail 'ffmpeg-full LTO missing'
@@ -219,7 +219,7 @@ printf 'drifted\n' >>"$localdir/blob.patch"
 if out="$(bash "$root/scripts/validate-source-cache.sh" "$localdir" "$localdir/cache" 2>&1)"; then
     fail 'validator accepted a local source that no longer matches its checksum'
 fi
-printf '%s' "$out" | grep -Fq 'blob.patch does not match its declared checksum' \
+grep -Fq 'blob.patch does not match its declared checksum' <<< "$out" \
     || fail 'validator did not name the drifted local source'
 
 printf '%s\n' '12: verify both build paths validate the source cache before makepkg runs'
@@ -248,9 +248,9 @@ printf 'remote rendering\n' >>"$shadow/mine.patch"
 if out="$(bash "$root/scripts/validate-source-cache.sh" "$shadow" "$shadow/cache" 2>&1)"; then
     fail 'validator accepted a URL source shadowed by a drifted package-dir copy'
 fi
-printf '%s' "$out" | grep -Fq 'mine.patch shadows the remote source' \
+grep -Fq 'mine.patch shadows the remote source' <<< "$out" \
     || fail 'validator did not name the package-dir copy that shadows the URL source'
-printf '%s' "$out" | grep -Fq 'the build would hash' \
+grep -Fq 'the build would hash' <<< "$out" \
     || fail 'validator did not explain that makepkg prefers the package-dir copy'
 
 printf '%s\n' '14: verify the ffmpeg-full overlay gates the vendored openapv patch by ffmpeg version'
@@ -469,7 +469,7 @@ declare_oapv_url
 if oapv_out="$(bash "$root/scripts/overlays/ffmpeg-full.sh" "$overlay_fixture" 2>&1)"; then
     fail 'overlay accepted an openapv patch declaration for a release that carries the fix upstream'
 fi
-printf '%s' "$oapv_out" | grep -Fq 'carries the openapv 1.1 fix upstream' \
+grep -Fq 'carries the openapv 1.1 fix upstream' <<< "$oapv_out" \
     || fail 'overlay did not name the upstream openapv inconsistency'
 
 printf '%s\n' '15: verify package checks hash declared sources before a sync commits'

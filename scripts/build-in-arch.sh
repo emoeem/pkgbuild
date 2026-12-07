@@ -66,7 +66,7 @@ if [[ "$prepared_image" != "1" ]]; then
         printf 'Local builds must run on CachyOS; use the CachyOS-v3 builder image for other hosts.\n' >&2
         exit 2
     fi
-    if ! pacman-conf --repo-list | grep -Fxq cachyos-v3; then
+    if ! grep -Fxq cachyos-v3 < <(pacman-conf --repo-list); then
         printf 'CachyOS v3 repository is not enabled on this host.\n' >&2
         exit 2
     fi
@@ -230,10 +230,11 @@ if [[ "$package_name" == "ffmpeg-full" ]]; then
         https://ffmpeg.org/ffmpeg-devel.asc \
         --output /tmp/ffmpeg-devel.asc
 
-    if ! gpg --batch --with-colons --import-options show-only \
-        --import /tmp/ffmpeg-devel.asc |
-        awk -F: '$1 == "fpr" { print $10 }' |
-        grep -Fxq "$ffmpeg_signing_key"; then
+    if ! grep -Fxq "$ffmpeg_signing_key" < <(
+        gpg --batch --with-colons --import-options show-only \
+            --import /tmp/ffmpeg-devel.asc |
+            awk -F: '$1 == "fpr" { print $10 }'
+    ); then
         printf 'The downloaded FFmpeg key has an unexpected fingerprint.\n' >&2
         exit 1
     fi

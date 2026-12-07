@@ -243,7 +243,7 @@ PY
     while IFS= read -r library; do
         [[ -n "$library" ]] || continue
         if [[ -n "$target" ]]; then
-            if ! find "$target" -name "$library*" -print -quit 2>/dev/null | grep -q .; then
+            if ! grep -q . < <(find "$target" -name "$library*" -print -quit 2>/dev/null); then
                 note_failure "$package_name" "missing-library" "$library"
             fi
         fi

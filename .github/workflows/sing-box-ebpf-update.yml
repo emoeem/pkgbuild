@@ -149,7 +149,7 @@ jobs:
             bash /workspace/scripts/build-in-arch.sh
           test -s dist/SHA256SUMS
           (cd dist && sha256sum --check SHA256SUMS)
-          find dist -maxdepth 1 -type f -name 'sing-box-ebpf-*.pkg.tar.zst' -print -quit | grep -q .
+          grep -q . < <(find dist -maxdepth 1 -type f -name 'sing-box-ebpf-*.pkg.tar.zst' -print -quit)
           # build-in-arch.sh 的 smoke 阶段会写 <pkg>.runtime.json；没有它说明运行时
           # 校验没跑，不允许据此提交。
           test -s dist/sing-box-ebpf.runtime.json

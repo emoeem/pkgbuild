@@ -51,12 +51,12 @@ grep -Fxq '[emoeem]' "$temp/repository/emoeem.conf"
 grep -Fxq 'SigLevel = Never' "$temp/repository/emoeem.conf"
 ( cd "$temp/repository" && sha256sum --check SHA256SUMS )
 "$root/scripts/verify-repository.sh" "$temp/repository"
-bsdtar -tf "$temp/repository/emoeem.db" | grep -Fq 'epoch-demo-1:2.0/desc'
+grep -Fq 'epoch-demo-1:2.0/desc' < <(bsdtar -tf "$temp/repository/emoeem.db")
 
-bsdtar -xOf "$temp/repository/emoeem.db" 'epoch-demo-1:2.0/desc' |
-    grep -Fxq 'epoch-demo-1.2.0-1-x86_64.pkg.tar.zst'
-if bsdtar -xOf "$temp/repository/emoeem.db" 'epoch-demo-1:2.0/desc' |
-    grep -Fq 'epoch-demo-1:2.0-1-x86_64.pkg.tar.zst'; then
+grep -Fxq 'epoch-demo-1.2.0-1-x86_64.pkg.tar.zst' \
+    < <(bsdtar -xOf "$temp/repository/emoeem.db" 'epoch-demo-1:2.0/desc')
+if grep -Fq 'epoch-demo-1:2.0-1-x86_64.pkg.tar.zst' \
+    < <(bsdtar -xOf "$temp/repository/emoeem.db" 'epoch-demo-1:2.0/desc'); then
     echo 'repository database retained an unsanitized GitHub asset filename' >&2
     exit 1
 fi
@@ -88,7 +88,7 @@ REMOVE_PACKAGES_FILE="$temp/remove" \
 REPOSITORY_SERVER="file:///tmp/emoeem-test/x86_64" \
   bash "$root/scripts/create-repository.sh" >/dev/null
 
-if find "$temp/repository" -maxdepth 1 -name 'epoch-demo-*.pkg.tar.zst' -print -quit | grep -q .; then
+if grep -q . < <(find "$temp/repository" -maxdepth 1 -name 'epoch-demo-*.pkg.tar.zst' -print -quit); then
     echo 'removed package still exists in repository' >&2
     exit 1
 fi

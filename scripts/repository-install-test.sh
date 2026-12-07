@@ -122,7 +122,7 @@ if ! pacman -U --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&1 | tee 
     for dep in "${missing[@]}"; do
         [[ -n "$dep" ]] || continue
         dep_name="${dep%%[<>=]*}"
-        if pacman -Sl "$repository_name" 2>/dev/null | awk '{print $2}' | grep -qxF "$dep_name"; then
+        if grep -qxF "$dep_name" < <(pacman -Sl "$repository_name" 2>/dev/null | awk '{print $2}'); then
             internal+=("$dep")
         else
             external+=("$dep_name")

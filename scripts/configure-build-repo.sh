@@ -33,7 +33,7 @@ EOF
     fi
 fi
 
-if pacman-conf --repo-list | head -n1 | grep -Fxq "$repo_name"; then
+if grep -Fxq "$repo_name" < <(pacman-conf --repo-list | head -n1); then
     printf 'Repository policy: %s is authoritative.\n' "$repo_name"
 elif [[ -z "$repo_dir" ]]; then
     printf 'Local repository %s is not first in pacman.conf; refusing unsafe build.\n' "$repo_name" >&2

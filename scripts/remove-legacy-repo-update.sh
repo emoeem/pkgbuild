@@ -115,7 +115,7 @@ if [[ -n "$(systemctl list-unit-files 'emoeem*' --no-legend 2>/dev/null)" ]]; th
 fi
 printf 'PASS systemd no longer knows any emoeem* unit\n'
 
-if systemctl --failed --no-legend 2>/dev/null | grep -q 'emoeem-repo-update'; then
+if grep -q 'emoeem-repo-update' < <(systemctl --failed --no-legend 2>/dev/null); then
     printf 'FAIL the failed unit is still listed by systemctl --failed\n' >&2
     exit 1
 fi

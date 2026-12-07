@@ -34,7 +34,7 @@ fi
 
 mapfile -t package_files < <(find "$repository_dir" -maxdepth 1 -type f -name '*.pkg.tar.zst' -print | sort)
 for package_file in "${package_files[@]}"; do
-    if ! bsdtar -tf "$package_file" | grep -Fxq '.PKGINFO'; then
+    if ! grep -Fxq '.PKGINFO' < <(bsdtar -tf "$package_file"); then
         fail "package has no .PKGINFO: $(basename "$package_file")"
     fi
 done

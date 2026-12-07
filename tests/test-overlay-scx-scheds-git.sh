@@ -108,7 +108,7 @@ grep -qF 'xtask install --source-dir' "$new_upstream/PKGBUILD" \
 # 3. marker 必须在反斜杠续行之外（续行中间的 # 会被当成 find 的参数）。
 line="$(grep -nF "$marker" "$new_upstream/PKGBUILD" | cut -d: -f1)"
 next="$(sed -n "$((line + 1))p" "$new_upstream/PKGBUILD")"
-printf '%s\n' "$next" | grep -qF 'find target/release \' \
+grep -qF 'find target/release \' <<< "$next" \
     && ok 'the marker sits directly above the find statement start' \
     || fail "marker is followed by: $next"
 

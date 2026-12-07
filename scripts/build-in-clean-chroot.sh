@@ -72,7 +72,7 @@ else
 fi
 mkdir -p "$baseline"
 if [[ ! -f "$baseline/FINGERPRINT" || ! -x "$baseline/root/usr/bin/bash" ]]; then
-    rm -rf "$baseline/root"
+    rm -rf "${baseline:?}/root"
     if [[ -s "$baseline_archive" ]]; then
         echo "Extracting cached clean CachyOS-v3 chroot baseline $fingerprint"
         tar --zstd -xf "$baseline_archive" -C "$baseline"

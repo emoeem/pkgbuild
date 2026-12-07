@@ -17,7 +17,7 @@ for kind in legacy chroot; do
   (cd "$work/$kind" && find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort) > "$work/$kind.files"
   : > "$work/$kind.ldd"
   while IFS= read -r -d '' file; do
-    file "$file" | grep -q 'ELF .* executable\|ELF .* shared object\|ELF .* pie executable' || continue
+    grep -q 'ELF .* executable\|ELF .* shared object\|ELF .* pie executable' < <(file "$file") || continue
     ldd "$file" 2>&1 | sed "s#^#${file#"$work/$kind"}: #" >> "$work/$kind.ldd" || true
   done < <(find "$work/$kind" -type f -print0)
 done

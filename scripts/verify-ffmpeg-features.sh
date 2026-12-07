@@ -164,7 +164,7 @@ while IFS= read -r token; do
     [[ -n "$token" ]] || continue
     found=0
     for obj in "${needed_objects[@]}"; do
-        if readelf -d "$obj" 2>/dev/null | awk '/NEEDED/ { print $NF }' | tr -d '[]' | grep -q "^${token}"; then
+        if grep -q "^${token}" < <(readelf -d "$obj" 2>/dev/null | awk '/NEEDED/ { print $NF }' | tr -d '[]'); then
             found=1
             break
         fi
@@ -289,17 +289,17 @@ fi
 elf_fail=0
 for obj in "${needed_objects[@]}"; do
     [[ -e "$obj" ]] || { note "ELF MISSING: $obj"; errors+=("elf:missing:$(basename "$obj")"); elf_fail=$((elf_fail + 1)); continue; }
-    if readelf -d "$obj" 2>/dev/null | grep -Eq '\(RPATH\)|\(RUNPATH\)'; then
+    if grep -Eq '\(RPATH\)|\(RUNPATH\)' < <(readelf -d "$obj" 2>/dev/null); then
         note "ELF RPATH/RUNPATH present: $obj"
         errors+=("elf:rpath:$(basename "$obj")")
         elf_fail=$((elf_fail + 1))
     fi
-    if ldd "$obj" 2>&1 | grep -q 'not found'; then
+    if grep -q 'not found' < <(ldd "$obj" 2>&1); then
         note "ELF unresolved library: $obj: $(ldd "$obj" 2>&1 | awk '/not found/ {print $1}' | paste -sd, -)"
         errors+=("elf:unresolved:$(basename "$obj")")
         elf_fail=$((elf_fail + 1))
     fi
-    if readelf -d "$obj" 2>/dev/null | awk '/NEEDED/ { print $NF }' | tr -d '[]' | grep -q '^/'; then
+    if grep -q '^/' < <(readelf -d "$obj" 2>/dev/null | awk '/NEEDED/ { print $NF }' | tr -d '[]'); then
         note "ELF NEEDED with absolute path: $obj"
         errors+=("elf:needed-absolute:$(basename "$obj")")
         elf_fail=$((elf_fail + 1))
