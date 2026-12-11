@@ -1,6 +1,6 @@
 pkgbase = sing-box-ebpf
 	pkgdesc = The universal proxy platform with the experimental eBPF inbound (reF1nd fork, x86-64-v3 prebuilt)
-	pkgver = 1.15.0.alpha.17.ref1nd
+	pkgver = 1.15.0.alpha.18.ref1nd
 	pkgrel = 1
 	url = https://github.com/reF1nd/sing-box
 	install = sing-box-ebpf.install
@@ -18,7 +18,7 @@ pkgbase = sing-box-ebpf
 	conflicts = sing-box-bin
 	options = !strip
 	options = !debug
-	source = https://github.com/reF1nd/sing-box-releases/releases/download/v1.15.0-alpha.17-reF1nd/sing-box-1.15.0-alpha.17-reF1nd-linux-amd64v3-glibc.tar.gz
-	sha256sums = e940aa9499567e622e5408e4f8d559ac08bed6e69f1e4239bfd410ebfa28fb43
+	source = https://github.com/reF1nd/sing-box-releases/releases/download/v1.15.0-alpha.18-reF1nd/sing-box-1.15.0-alpha.18-reF1nd-linux-amd64v3-glibc.tar.gz
+	sha256sums = f13848f50ef6d298d2da98237dafc31bc716dbb792a23e3823a2af386250c7d8
 
 pkgname = sing-box-ebpf

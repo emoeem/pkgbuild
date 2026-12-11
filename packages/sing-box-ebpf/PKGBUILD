@@ -47,11 +47,11 @@
 # 在 builder 里构建并运行时校验候选包，全部通过后自动提交 main 并请求 build.yml
 # 重建发布（无需人工合并）。不要手改 sha256sums，跑更新脚本。
 
-_tag=v1.15.0-alpha.17-reF1nd
-_commit=72b095a49ccce140f4745bddb752c806e4f25a92   # release 里 Revision 字段，check() 会核对
+_tag=v1.15.0-alpha.18-reF1nd
+_commit=3db891767370a1fc29801e1c45c986025ad3a299   # release 里 Revision 字段，check() 会核对
 
 pkgname=sing-box-ebpf
-pkgver=1.15.0.alpha.17.ref1nd
+pkgver=1.15.0.alpha.18.ref1nd
 pkgrel=1
 pkgdesc='The universal proxy platform with the experimental eBPF inbound (reF1nd fork, x86-64-v3 prebuilt)'
 arch=('x86_64')
@@ -77,8 +77,8 @@ options=('!strip' '!debug')
 install=sing-box-ebpf.install
 # 说明：namcap 会对产物报 "lacks FULL RELRO" / "lacks PIE" —— 由上游编译标志决定，
 # 本仓库无法影响（官方 sing-box 包同样如此），已在 .namcap-ignore 里登记。
-source=("https://github.com/reF1nd/sing-box-releases/releases/download/v1.15.0-alpha.17-reF1nd/sing-box-1.15.0-alpha.17-reF1nd-linux-amd64v3-glibc.tar.gz")
-sha256sums=('e940aa9499567e622e5408e4f8d559ac08bed6e69f1e4239bfd410ebfa28fb43')
+source=("https://github.com/reF1nd/sing-box-releases/releases/download/v1.15.0-alpha.18-reF1nd/sing-box-1.15.0-alpha.18-reF1nd-linux-amd64v3-glibc.tar.gz")
+sha256sums=('f13848f50ef6d298d2da98237dafc31bc716dbb792a23e3823a2af386250c7d8')
 
 check() {
     # 预编译产物没有源码可验，所以把「上游给的元信息」和「本包 pin 的值」
