@@ -1,0 +1,5 @@
+# 上游 release 二进制用默认 Go/CGO 链接标志产出：无可写节重定位（缺 FULL RELRO）
+# 且是 ET_EXEC 而非 ET_DYN（缺 PIE）。这两项由上游编译标志决定，binary-repack
+# 不改写任何字节，本仓库无法影响；要修只能等上游改构建参数。
+gogo-bin W: ELF file ('usr/bin/gogo') lacks FULL RELRO, check LDFLAGS.
+gogo-bin W: ELF file ('usr/bin/gogo') lacks PIE.

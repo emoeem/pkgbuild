@@ -21,13 +21,13 @@ binary-repack
 # upstream asset.
 ```
 
-## 15 包归类
+## 17 包归类
 
 | 策略 | 包 |
 |---|---|
-| `source` | emobox, ffmpeg-full, mpeghdec, quirc, sing-box-ebpf |
+| `source` | emobox, ffmpeg-full, mpeghdec, quirc |
 | `vcs` | linuxqq-wayland-fix-git, scx-scheds-git, svt-jpeg-xs-git, xclip-git |
-| `binary-repack` | dsh-desktop-linux, filee-bin, trae-cn-appimage, vapoursynth-plugin-mlrt-ncnn-runtime |
+| `binary-repack` | dsh-desktop-linux, filee-bin, gogo-bin, ksubdomain-bin, sing-box-ebpf, suo5-bin, trae-cn-appimage, vapoursynth-plugin-mlrt-ncnn-runtime |
 | `data` | sing-box-rule-sets |
 
 `emobox` 归 `source` 的依据：pnpm 构建 UI dist、go:embed 进 CGO_ENABLED=0 静态 Go 二进制，pkgver 对齐 emobox 仓库 tag v1.0.0。
@@ -58,4 +58,4 @@ binary-repack
 
 ## 测试
 
-`tests/test-build-strategy.sh`（lib 解析、fail-safe 判据、真实树 15/15、成员集合）、`tests/test_package_manifests.py` 的 build-strategy 契约 5 用例、`tests/test-dispatch-stale-rebuilds.sh` 的 IGNORE 与 dispatch 列表断言。
+`tests/test-build-strategy.sh`（lib 解析、fail-safe 判据、真实树 17/17、成员集合）、`tests/test_package_manifests.py` 的 build-strategy 契约 5 用例、`tests/test-dispatch-stale-rebuilds.sh` 的 IGNORE 与 dispatch 列表断言。

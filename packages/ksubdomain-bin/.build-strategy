@@ -1,0 +1,3 @@
+binary-repack
+# Repackages boy-hack/ksubdomain's prebuilt release zip verbatim; there is no
+# build step here, so any payload drift waits for a new upstream asset.

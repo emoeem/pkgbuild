@@ -1,0 +1,4 @@
+# 同 gogo-bin：上游静态 Go 二进制的链接标志决定了缺 FULL RELRO、缺 PIE，
+# repack 不重链，只能等上游。
+suo5-bin W: ELF file ('usr/bin/suo5') lacks FULL RELRO, check LDFLAGS.
+suo5-bin W: ELF file ('usr/bin/suo5') lacks PIE.

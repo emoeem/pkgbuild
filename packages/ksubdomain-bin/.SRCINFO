@@ -1,0 +1,20 @@
+pkgbase = ksubdomain-bin
+	pkgdesc = Stateless high-speed subdomain bruteforcer (prebuilt upstream release binary)
+	pkgver = 2.4.0
+	pkgrel = 1
+	url = https://github.com/boy-hack/ksubdomain
+	arch = x86_64
+	license = MIT
+	depends = dbus
+	depends = glibc
+	provides = ksubdomain
+	conflicts = ksubdomain
+	conflicts = ksubdomain-git
+	options = !strip
+	options = !debug
+	source = ksubdomain-bin-2.4.0-linux-amd64.zip::https://github.com/boy-hack/ksubdomain/releases/download/v2.4.0/KSubdomain-v2.4.0-linux-amd64.zip
+	source = ksubdomain-bin-2.4.0.LICENSE::https://raw.githubusercontent.com/boy-hack/ksubdomain/v2.4.0/LICENSE
+	sha256sums = 9011bf0537aa08ec9dcbc31d22e01ad7ee3a9a99ad42cffd78373cbd39a51f27
+	sha256sums = 6655a54cfddbebca3e9cdf80720ffb482f39b5e70379d3ea1691746ab60fc67d
+
+pkgname = ksubdomain-bin

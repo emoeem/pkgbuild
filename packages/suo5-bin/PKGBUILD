@@ -1,0 +1,65 @@
+# Maintainer: emoeem <emoeem@users.noreply.github.com>
+#
+# binary-repack: 原样打包 zema1/suo5 官方 release 里的 suo5-linux-amd64，
+# 本仓库不编译、不重链、不改写任何字节（见 .build-strategy）。
+#
+# 与 gogo 不同，suo5 能自证版本：--version 输出 `suo5 version v2.2.0`，
+# 所以 check() 直接拿 pkgver 全等比对，比 sha256 更早暴露「上游换了产物但版本没变」。
+#
+# 升级方式：改 pkgver + 两个 sha256sums（二进制 + LICENSE），跑
+# scripts/check-package.sh suo5-bin。registry 登记为 manual。
+
+pkgname=suo5-bin
+pkgver=2.2.0
+pkgrel=1
+pkgdesc='High-performance HTTP tunnel client and server (prebuilt upstream release binary)'
+arch=('x86_64')
+url='https://github.com/zema1/suo5'
+license=('MIT')
+depends=()
+provides=('suo5')
+conflicts=('suo5' 'suo5-git')
+options=('!strip' '!debug')
+
+source=(
+  "suo5-linux-amd64::https://github.com/zema1/suo5/releases/download/v${pkgver}/suo5-linux-amd64"
+  "suo5-bin-${pkgver}.LICENSE::https://raw.githubusercontent.com/zema1/suo5/v${pkgver}/LICENSE"
+)
+sha256sums=(
+  '629dc3e537d611e2da7e5e0274900213e817d4057b344e6cb82bd95dee937d3b'
+  '5b7811ea5434fa0d6af9cd9e40d54f91d28bf52cb208a3c553695439722a736d'
+)
+
+prepare() {
+  # makepkg 只把下载物软链进 $srcdir，权限保持 0644；上游 release 资产本身就是
+  # 可执行文件，这里补上可执行位才能跑 check()。
+  chmod 0755 "$srcdir/suo5-linux-amd64"
+}
+
+check() {
+  local binary="$srcdir/suo5-linux-amd64"
+
+  [[ -x "$binary" ]] || {
+    printf 'suo5-bin: %s 不存在或不可执行，上游资产布局变了。\n' "$binary" >&2
+    return 1
+  }
+
+  # 上游把版本打成 "v2.2.0"，pkgver 不带 v，比较时补回去。
+  local reported
+  reported="$("$binary" --version 2>/dev/null | head -n1)"
+  [[ "$reported" == "suo5 version v${pkgver}" ]] || {
+    printf 'suo5-bin: 版本不符 —— 期望 "suo5 version v%s"，实际 "%s"。\n' "$pkgver" "$reported" >&2
+    return 1
+  }
+
+  "$binary" -h 2>/dev/null | grep -q 'high-performance http tunnel' || {
+    printf 'suo5-bin: -h 输出里没有上游简介，二进制可能被替换。\n' >&2
+    return 1
+  }
+}
+
+package() {
+  install -Dm755 "$srcdir/suo5-linux-amd64" "$pkgdir/usr/bin/suo5"
+  install -Dm644 "$srcdir/suo5-bin-${pkgver}.LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

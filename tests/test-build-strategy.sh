@@ -6,7 +6,7 @@
 #   2. fail-safe 判据的唯一方向：只有**明确声明**的 binary-repack/data 才
 #      defer 给上游；缺失或非法一律按可本地重建处理——三个消费点（依赖版本
 #      漂移、SONAME 检测、dispatch）对「策略不明」不允许各自假设；
-#   3. 真实树：packages/ 下 15 个包全部声明了合法策略，且 binary-repack/data
+#   3. 真实树：packages/ 下 17 个包全部声明了合法策略，且 binary-repack/data
 #      的成员与可本地重建集合互斥（dispatch 端 IGNORE 的对象清单）。
 set -Eeuo pipefail
 
@@ -68,14 +68,14 @@ for pkg_dir in "$root"/packages/*/; do
     declared=$((declared + 1))
 done
 shopt -u nullglob
-(( declared == 14 )) || fail "expected 14 packages with a strategy, found $declared"
-echo "ok: $declared/14 packages declare a legal strategy"
+(( declared == 17 )) || fail "expected 17 packages with a strategy, found $declared"
+echo "ok: $declared/17 packages declare a legal strategy"
 
 printf '%s\n' '4: repack/data members match the audit classification'
 # sing-box-ebpf 2026-12-03 从 source 改为 binary-repack（重打包 reF1nd 的
 # amd64v3-glibc 预编译产物），所以它进入了 defer 集合：上游资产换了才重建，
 # 下游 soname/依赖漂移不再触发它。这个清单是审计分类的快照，改动必须是有意的。
-expected_repack='dsh-desktop-linux filee-bin sing-box-ebpf trae-cn-appimage vapoursynth-plugin-mlrt-ncnn-runtime'
+expected_repack='dsh-desktop-linux filee-bin gogo-bin ksubdomain-bin sing-box-ebpf suo5-bin trae-cn-appimage vapoursynth-plugin-mlrt-ncnn-runtime'
 expected_data='sing-box-rule-sets'
 actual="$(for pkg_dir in "$root"/packages/*/; do
     value="$(build_strategy_of "$pkg_dir")" || continue

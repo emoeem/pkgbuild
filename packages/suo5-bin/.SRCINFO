@@ -1,0 +1,18 @@
+pkgbase = suo5-bin
+	pkgdesc = High-performance HTTP tunnel client and server (prebuilt upstream release binary)
+	pkgver = 2.2.0
+	pkgrel = 1
+	url = https://github.com/zema1/suo5
+	arch = x86_64
+	license = MIT
+	provides = suo5
+	conflicts = suo5
+	conflicts = suo5-git
+	options = !strip
+	options = !debug
+	source = suo5-linux-amd64::https://github.com/zema1/suo5/releases/download/v2.2.0/suo5-linux-amd64
+	source = suo5-bin-2.2.0.LICENSE::https://raw.githubusercontent.com/zema1/suo5/v2.2.0/LICENSE
+	sha256sums = 629dc3e537d611e2da7e5e0274900213e817d4057b344e6cb82bd95dee937d3b
+	sha256sums = 5b7811ea5434fa0d6af9cd9e40d54f91d28bf52cb208a3c553695439722a736d
+
+pkgname = suo5-bin

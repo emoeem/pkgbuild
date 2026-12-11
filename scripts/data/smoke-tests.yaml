@@ -80,3 +80,21 @@ packages:
     commands:
       - "filee --version"
     timeout_seconds: 60
+  gogo-bin:
+    # 静态链接、无 section header；-h 是唯一不产生副作用的自证路径
+    # （-P 会在 cwd 落 .sock.lock，-v 会因为没目标而报错退出）。
+    binaries:
+      - gogo
+    commands:
+      - "gogo -h"
+  suo5-bin:
+    binaries:
+      - suo5
+    commands:
+      - "suo5 --version"
+  ksubdomain-bin:
+    # 动态链接：依赖 libdbus-1.so.3（dbus）与 glibc，缺库时这里会先炸。
+    binaries:
+      - ksubdomain
+    commands:
+      - "ksubdomain --version"

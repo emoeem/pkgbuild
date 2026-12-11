@@ -1,0 +1,18 @@
+pkgbase = gogo-bin
+	pkgdesc = Fast red-team asset scanning engine (prebuilt upstream release binary)
+	pkgver = 2.15.0
+	pkgrel = 1
+	url = https://github.com/chainreactors/gogo
+	arch = x86_64
+	license = GPL-3.0-only
+	provides = gogo
+	conflicts = gogo
+	conflicts = gogo-git
+	options = !strip
+	options = !debug
+	source = gogo_linux_amd64::https://github.com/chainreactors/gogo/releases/download/v2.15.0/gogo_linux_amd64
+	source = gogo-bin-2.15.0.LICENSE::https://raw.githubusercontent.com/chainreactors/gogo/v2.15.0/LICENSE
+	sha256sums = 3b51080a909023f7d484e2443740b572307ce0054eb9e32d98f0a06bfcd2db90
+	sha256sums = 230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809
+
+pkgname = gogo-bin

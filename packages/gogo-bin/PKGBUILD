@@ -1,0 +1,69 @@
+# Maintainer: emoeem <emoeem@users.noreply.github.com>
+#
+# binary-repack: 原样打包 chainreactors/gogo 官方 release 里编译好的
+# gogo_linux_amd64，本仓库不编译、不重链、不改写任何字节（见 .build-strategy）。
+# 上游只提供裸二进制，没有 tarball；makepkg 判定它不是归档，直接软链进 $srcdir。
+#
+# 版本自证的限制：gogo 的 --version 输出为空（rc=0），二进制里也搜不到
+# "2.15.0" 字样（section header 已被上游剥掉），因此 check() 无法断言版本号，
+# 只能断言「可执行 + -h 打出上游 wiki 地址」。版本正确性由 sha256sums 钉住
+# 上游资产来保证，这也是本包不用 pkgver() 的原因。
+#
+# 升级方式：上游发新 release 后手工改 pkgver 与两个 sha256sums（二进制 + LICENSE），
+# 然后跑 scripts/check-package.sh gogo-bin。config/package-updates.txt 里登记为
+# manual —— 没有轮询器，升版是人决定的动作。
+
+pkgname=gogo-bin
+pkgver=2.15.0
+pkgrel=1
+pkgdesc='Fast red-team asset scanning engine (prebuilt upstream release binary)'
+arch=('x86_64')
+url='https://github.com/chainreactors/gogo'
+license=('GPL-3.0-only')
+depends=()
+provides=('gogo')
+conflicts=('gogo' 'gogo-git')
+options=('!strip' '!debug')
+
+source=(
+  "gogo_linux_amd64::https://github.com/chainreactors/gogo/releases/download/v${pkgver}/gogo_linux_amd64"
+  "gogo-bin-${pkgver}.LICENSE::https://raw.githubusercontent.com/chainreactors/gogo/v${pkgver}/LICENSE"
+)
+sha256sums=(
+  '3b51080a909023f7d484e2443740b572307ce0054eb9e32d98f0a06bfcd2db90'
+  '230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809'
+)
+
+prepare() {
+  # makepkg 只把下载物软链进 $srcdir，权限保持 0644；上游 release 资产本身就是
+  # 可执行文件，这里补上可执行位才能跑 check()。
+  chmod 0755 "$srcdir/gogo_linux_amd64"
+}
+
+check() {
+  local binary="$srcdir/gogo_linux_amd64"
+
+  [[ -x "$binary" ]] || {
+    printf 'gogo-bin: %s 不存在或不可执行，上游资产布局变了。\n' "$binary" >&2
+    return 1
+  }
+
+  # -h 会把 usage 名写成 argv[0] 的 basename 并打印 wiki 地址；用它确认跑起来的是
+  # 真正的 gogo，而不是一个空壳或截断的下载。注意不要用 -P/-v：-P 会在 cwd 落
+  # .sock.lock，-v 是 verbose 且会因为没有目标而报错退出。
+  "$binary" -h 2>/dev/null | grep -q 'chainreactors.github.io/wiki/gogo' || {
+    printf 'gogo-bin: -h 输出里没有上游 wiki 地址，二进制可能被截断或换实现。\n' >&2
+    return 1
+  }
+
+  "$binary" -h 2>/dev/null | grep -q '^Usage:' || {
+    printf 'gogo-bin: -h 输出缺少 Usage: 段。\n' >&2
+    return 1
+  }
+}
+
+package() {
+  install -Dm755 "$srcdir/gogo_linux_amd64" "$pkgdir/usr/bin/gogo"
+  install -Dm644 "$srcdir/gogo-bin-${pkgver}.LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

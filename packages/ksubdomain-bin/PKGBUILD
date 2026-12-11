@@ -1,0 +1,72 @@
+# Maintainer: emoeem <emoeem@users.noreply.github.com>
+#
+# binary-repack: 原样打包 boy-hack/ksubdomain 官方 release 里的
+# KSubdomain-v2.4.0-linux-amd64.zip，本仓库不编译、不重链、不改写任何字节
+# （见 .build-strategy）。zip 内只有一个名为 ksubdomain 的裸二进制，没有目录前缀，
+# makepkg 按 file(1) 识别的 application/zip 用 bsdtar 解到 $srcdir。
+#
+# 与 gogo/suo5 不同，这个二进制是**动态链接**的：NEEDED 为 libdbus-1.so.3 与
+# libc.so.6，所以 depends 必须声明 dbus（libdbus-1.so.3 的归属包）与 glibc，
+# 否则 namcap 会报 "Dependency dbus detected and not included"，且用户装完跑不起来。
+#
+# 上游只发布 linux-amd64（该 release 另有 darwin-amd64 / darwin-arm64 /
+# windows-amd64，没有 linux-arm64），所以 arch 只能是 x86_64。
+#
+# 升级方式：改 pkgver + 两个 sha256sums（zip + LICENSE），跑
+# scripts/check-package.sh ksubdomain-bin。registry 登记为 manual。
+
+pkgname=ksubdomain-bin
+pkgver=2.4.0
+pkgrel=1
+pkgdesc='Stateless high-speed subdomain bruteforcer (prebuilt upstream release binary)'
+arch=('x86_64')
+url='https://github.com/boy-hack/ksubdomain'
+license=('MIT')
+depends=('dbus' 'glibc')
+provides=('ksubdomain')
+conflicts=('ksubdomain' 'ksubdomain-git')
+options=('!strip' '!debug')
+
+source=(
+  "ksubdomain-bin-${pkgver}-linux-amd64.zip::https://github.com/boy-hack/ksubdomain/releases/download/v${pkgver}/KSubdomain-v${pkgver}-linux-amd64.zip"
+  "ksubdomain-bin-${pkgver}.LICENSE::https://raw.githubusercontent.com/boy-hack/ksubdomain/v${pkgver}/LICENSE"
+)
+sha256sums=(
+  '9011bf0537aa08ec9dcbc31d22e01ad7ee3a9a99ad42cffd78373cbd39a51f27'
+  '6655a54cfddbebca3e9cdf80720ffb482f39b5e70379d3ea1691746ab60fc67d'
+)
+
+prepare() {
+  # makepkg 只把下载物软链进 $srcdir，权限保持 0644；上游 release 资产本身就是
+  # 可执行文件，这里补上可执行位才能跑 check()。
+  chmod 0755 "$srcdir/ksubdomain"
+}
+
+check() {
+  local binary="$srcdir/ksubdomain"
+
+  [[ -x "$binary" ]] || {
+    printf 'ksubdomain-bin: %s 不存在或不可执行，zip 内布局变了。\n' "$binary" >&2
+    return 1
+  }
+
+  # 上游把 pkgver 2.4.0 印成 "KSubdomain version 2.4"（丢掉末位），
+  # 所以这里按前两段比对，而不是全等 pkgver —— 硬写 2.4.0 会永久红。
+  local reported
+  reported="$("$binary" --version 2>/dev/null | head -n1)"
+  [[ "$reported" == "KSubdomain version 2.4" ]] || {
+    printf 'ksubdomain-bin: 版本行不符 —— 期望 "KSubdomain version 2.4"，实际 "%s"。\n' "$reported" >&2
+    return 1
+  }
+
+  "$binary" -h 2>/dev/null | grep -q 'KSubdomain' || {
+    printf 'ksubdomain-bin: -h 输出里没有 KSubdomain 字样。\n' >&2
+    return 1
+  }
+}
+
+package() {
+  install -Dm755 "$srcdir/ksubdomain" "$pkgdir/usr/bin/ksubdomain"
+  install -Dm644 "$srcdir/ksubdomain-bin-${pkgver}.LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

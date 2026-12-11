@@ -1,0 +1,6 @@
+# 上游 release 二进制：缺 FULL RELRO 与缺 PIE 由上游编译标志决定；
+# "is unstripped" 是本包 options=('!strip') 的主动选择 —— 剥离 14.5MB 的
+# Go 调试符号会改变上游产物的字节，违背后续 repack 的语义。
+ksubdomain-bin W: ELF file ('usr/bin/ksubdomain') lacks FULL RELRO, check LDFLAGS.
+ksubdomain-bin W: ELF file ('usr/bin/ksubdomain') is unstripped.
+ksubdomain-bin W: ELF file ('usr/bin/ksubdomain') lacks PIE.

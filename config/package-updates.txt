@@ -33,3 +33,13 @@ trae-cn-appimage manual upstream CDN tarball repacked into an AppImage; bump pkg
 # dsh-desktop-linux-update.yml re-pins pkgver (it is embedded in the asset
 # name), sha256sums and .SRCINFO from the newest release that ships that asset.
 dsh-desktop-linux workflow .github/workflows/dsh-desktop-linux-update.yml
+# chainreactors/gogo ships only a bare prebuilt linux_amd64 binary (no tarball),
+# and the binary cannot self-report its version, so a bump is a human decision:
+# update pkgver, both sha256sums and .SRCINFO together.
+gogo-bin manual bare upstream release binary, no updater; bump pkgver, sha256sums and .SRCINFO by hand
+# zema1/suo5 publishes prebuilt linux binaries; bumping means a new release tag
+# plus the sha256 of suo5-linux-amd64 and LICENSE.
+suo5-bin manual prebuilt upstream release binary, no updater; bump pkgver, sha256sums and .SRCINFO by hand
+# boy-hack/ksubdomain publishes a single zip per OS/arch; bumping means a new
+# release tag plus the sha256 of that zip and LICENSE.
+ksubdomain-bin manual prebuilt upstream release zip, no updater; bump pkgver, sha256sums and .SRCINFO by hand
