@@ -1,6 +1,6 @@
 pkgbase = dsh-desktop-linux
 	pkgdesc = Official DeepSeek Harness desktop application (Electron shell around a bundled dsh runtime)
-	pkgver = 0.2.3alpha4
+	pkgver = 0.3.0alpha1
 	pkgrel = 1
 	url = https://github.com/ffyfox/dsh-desktop-linux
 	install = dsh-desktop-linux.install
@@ -19,11 +19,11 @@ pkgbase = dsh-desktop-linux
 	depends = libdbusmenu-glib
 	optdepends = apparmor: load the bundled AppArmor profile on install
 	conflicts = deepseek-harness-desktop
-	noextract = dsh-desktop-linux-0.2.3alpha4-1-x86_64.pkg.tar.zst
+	noextract = dsh-desktop-linux-0.3.0alpha1-1-x86_64.pkg.tar.zst
 	options = !strip
 	options = !debug
 	options = !emptydirs
-	source = dsh-desktop-linux-0.2.3alpha4-1-x86_64.pkg.tar.zst::https://github.com/ffyfox/dsh-desktop-linux/releases/download/v0.2.3alpha4/dsh-desktop-linux-0.2.3alpha4-1-x86_64.pkg.tar.zst
-	sha256sums = 4156e77a56302e68be1a01dfe6780dc63ee812a9f6fd52c02ca535ef9585801b
+	source = dsh-desktop-linux-0.3.0alpha1-1-x86_64.pkg.tar.zst::https://github.com/ffyfox/dsh-desktop-linux/releases/download/v0.3.0alpha1/dsh-desktop-linux-0.3.0alpha1-1-x86_64.pkg.tar.zst
+	sha256sums = 6098fc98848763752ac6c7da97cae89abf40225d841715b49ccf5bc946ea0982
 
 pkgname = dsh-desktop-linux
