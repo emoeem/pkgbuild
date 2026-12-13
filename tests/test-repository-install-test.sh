@@ -17,7 +17,7 @@ chmod +x "$tmp/workspace/scripts/runtime-verify.sh"
 export MOCK_LOG="$tmp/state/pacman.log"
 
 # mock pacman:-U 无 --assume-installed 且目标是 demo 时,报外部依赖缺失失败;
-# 带 --assume-installed 的重试成功。-Sl 列出仓库自己的包(不含 demo 的缺依赖)。
+# AUR 安装成功后可直接重试；无法安装的外部依赖才走兼容假设。
 cat > "$tmp/bin/pacman" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -26,7 +26,7 @@ case "$1" in
   -Syu) exit 0 ;;
   -Sl) printf '%s\n' 'emoeem other-pkg 2.0-1' ;;
   -U)
-    if [[ "$*" != *--assume-installed* && "$MOCK_EXTERNAL_DEP_FAIL" == 1 ]]; then
+    if [[ "$*" != *--assume-installed* && "$MOCK_EXTERNAL_DEP_FAIL" == 1 && ! -f "$MOCK_DEP_INSTALLED" ]]; then
       printf 'warning: cannot resolve "%s", a dependency of "demo"\n' "$MOCK_MISSING_DEP"
       printf 'error: failed to prepare transaction (could not satisfy dependencies)\n'
       exit 1
@@ -35,12 +35,33 @@ case "$1" in
     ;;
 esac
 MOCK
+cat > "$tmp/bin/runuser" <<'MOCK'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+printf 'runuser %s\n' "$*" >> "$MOCK_LOG"
+if [[ "$MOCK_YAY_SUCCEEDS" == 1 ]]; then
+  touch "$MOCK_DEP_INSTALLED"
+  exit 0
+fi
+exit 1
+MOCK
+cat > "$tmp/bin/yay" <<'MOCK'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+printf 'yay %s\n' "$*" >> "$MOCK_LOG"
+exit 0
+MOCK
+cat > "$tmp/bin/id" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$*" == builder ]] && exit 0
+exec /usr/bin/id "$@"
+MOCK
 cat > "$tmp/bin/bsdtar" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 printf 'pkgname = demo\npkgver = 1.0-1\n'
 MOCK
-chmod +x "$tmp/bin/pacman" "$tmp/bin/bsdtar"
+chmod +x "$tmp/bin/pacman" "$tmp/bin/runuser" "$tmp/bin/yay" "$tmp/bin/id" "$tmp/bin/bsdtar"
 
 run_test() {
   (
@@ -49,17 +70,34 @@ run_test() {
     export WORKSPACE_DIR="$tmp/workspace" REPOSITORY_NAME=emoeem
     export PACMAN_CONF="$tmp/pacman.conf"
     export MOCK_MISSING_DEP="$1" MOCK_EXTERNAL_DEP_FAIL="$2"
+    export MOCK_DEP_INSTALLED="$tmp/state/dependency-installed"
+    export MOCK_YAY_SUCCEEDS="${3:-0}"
+    rm -f "$MOCK_DEP_INSTALLED"
     bash "$script"
   )
 }
 
-# 外部依赖(AUR 等):首次失败 -> 按已安装假设重试 -> 通过
-output="$(run_test linuxqq 1)"
-grep -q 'assuming installed: linuxqq' <<<"$output"
+# AUR 依赖：首次失败 -> yay 真实安装 -> 不使用假设直接重试
+: > "$MOCK_LOG"
+output="$(run_test astc-encoder 1 1)"
+grep -q 'Installing external dependency from configured repositories/AUR: astc-encoder' <<<"$output"
+grep -q 'All external dependencies were installed' <<<"$output"
+grep -q 'Repository install test passed for 1 package' <<<"$output"
+grep -q 'yay -S --needed --asdeps --noconfirm -- astc-encoder' "$MOCK_LOG"
+if grep -q -- '--assume-installed=astc-encoder' "$MOCK_LOG"; then
+  echo 'AUR dependency was incorrectly assumed installed' >&2
+  exit 1
+fi
+echo 'ok: AUR runtime dependency is installed before the package transaction'
+
+# 外部依赖无法安装时保留兼容行为，但 runtime-verify 仍负责检查 ELF 闭包
+: > "$MOCK_LOG"
+output="$(run_test linuxqq 1 0)"
+grep -q 'assuming installed for package transaction only' <<<"$output"
 grep -q 'Repository install test passed for 1 package' <<<"$output"
 grep -q -- '--assume-installed=linuxqq' "$MOCK_LOG"
 grep -q -- '--ask=4' "$MOCK_LOG"
-echo 'ok: external dependency is assumed installed and the install passes'
+echo 'ok: unavailable external dependency uses the legacy transaction fallback'
 
 # 本仓库自己的包缺依赖:闸门必须失败(fail closed)
 : > "$MOCK_LOG"

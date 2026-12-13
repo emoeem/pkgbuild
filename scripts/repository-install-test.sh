@@ -134,7 +134,6 @@ if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&
             internal+=("$dep")
         else
             external+=("$dep_name")
-            assume_args+=("--assume-installed=$dep_name")
         fi
     done
     if (( ${#internal[@]} > 0 )); then
@@ -145,10 +144,35 @@ if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&
         printf 'FAIL: the repository could not install its own packages (no unresolvable dependency reported).\n' >&2
         exit 1
     fi
-    printf 'External dependencies absent from every configured repository; assuming installed: %s\n' "${external[*]}"
-    if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${assume_args[@]}" "${selected[@]}" 2>&1 | tee "$install_log"; then
-        printf 'FAIL: the repository could not install its own packages.\n' >&2
-        exit 1
+
+    # The builder image already ships yay and an unprivileged builder account.
+    # Resolve AUR-only dependencies for real before falling back to the legacy
+    # assume-installed path. The latter is retained for external package names
+    # that are intentionally unavailable to the test image; ELF runtime checks
+    # below still fail closed if such a dependency is actually needed at runtime.
+    for dep_name in "${external[@]}"; do
+        if command -v yay >/dev/null 2>&1 && id builder >/dev/null 2>&1; then
+            printf 'Installing external dependency from configured repositories/AUR: %s\n' "$dep_name"
+            if runuser -u builder -- env HOME=/home/builder yay -S --needed --asdeps --noconfirm -- "$dep_name"; then
+                continue
+            fi
+            printf 'WARNING: could not install external dependency %s; retaining compatibility assumption.\n' "$dep_name" >&2
+        fi
+        assume_args+=("--assume-installed=$dep_name")
+    done
+
+    if (( ${#assume_args[@]} > 0 )); then
+        printf 'External dependencies not installable in this test image; assuming installed for package transaction only: %s\n' "${assume_args[*]}"
+        if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${assume_args[@]}" "${selected[@]}" 2>&1 | tee "$install_log"; then
+            printf 'FAIL: the repository could not install its own packages.\n' >&2
+            exit 1
+        fi
+    else
+        printf 'All external dependencies were installed; retrying package transaction.\n'
+        if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&1 | tee "$install_log"; then
+            printf 'FAIL: the repository could not install its own packages after resolving external dependencies.\n' >&2
+            exit 1
+        fi
     fi
 fi
 
