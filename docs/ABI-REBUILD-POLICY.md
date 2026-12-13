@@ -38,6 +38,7 @@ payload 由上游提供的包，本地重建不会重链任何字节：
 
 - `generate-abi-manifest.sh` 在发布时产出 ABI 清单；`build.yml` 的 select 步骤下载它供 planner 做漂移判定（full 选择才应用，targeted 只报告）。
 - `verify-repository-elf.sh` 在发布时校验仓库内 ELF 互恰。
+- `ffmpeg-full` 必须参与每次发布的隔离安装测试：构建时 `ldd` 看到的是构建依赖集，无法证明发布时同步到的依赖仍提供相同 SONAME。FFmpeg 具有较大的滚动 ABI 面（尤其 OpenVINO），因此它不属于 `repository-install-test.sh` 的默认 heavy-skip 集合；安装后 `runtime-verify.sh` 对真实 ELF 执行 `ldd`，缺库即阻止发布。
 - 跨包传播重建已于 2026-11-13 移除（`build-planner.py`）：构建只重建被要求自身，不自动拖累消费者——SONAME 断裂由 ABI watch 定点发现。
 
 ## 运维提示

@@ -58,6 +58,7 @@ output="$(run_test linuxqq 1)"
 grep -q 'assuming installed: linuxqq' <<<"$output"
 grep -q 'Repository install test passed for 1 package' <<<"$output"
 grep -q -- '--assume-installed=linuxqq' "$MOCK_LOG"
+grep -q -- '--ask=4' "$MOCK_LOG"
 echo 'ok: external dependency is assumed installed and the install passes'
 
 # 本仓库自己的包缺依赖:闸门必须失败(fail closed)

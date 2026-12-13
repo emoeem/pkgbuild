@@ -33,7 +33,15 @@ skip_list="${INSTALL_TEST_SKIP:-}"
 
 # Packages whose install closure is too large for the publication window; they
 # are still covered by the per-package runtime verification in the build job.
-heavy_default="ffmpeg-full daed-emo sing-box-ebpf scx-scheds-git vapoursynth-plugin-mlrt-ncnn-runtime"
+# ffmpeg-full is deliberately NOT in this list: it links a large, fast-moving
+# ABI surface (notably OpenVINO). Its build-time ldd check sees the same package
+# set it was linked against, so the publication gate must install it against
+# the freshly synced repositories and catch dependency SONAME drift before
+# publishing. Keep this gate on every ffmpeg-full build, even when other heavy
+# packages are skipped. The disposable install transaction uses --ask=4 because
+# opencv4 can pull the conflicting distro ffmpeg package into the dependency
+# closure; accepting its removal mirrors the build container's conflict shim.
+heavy_default="daed-emo sing-box-ebpf scx-scheds-git vapoursynth-plugin-mlrt-ncnn-runtime"
 
 [[ -d "$repository_dir" ]] || { printf 'no repository directory: %s\n' "$repository_dir" >&2; exit 2; }
 [[ -d "$incoming_dir" ]] || { printf 'no incoming directory: %s\n' "$incoming_dir" >&2; exit 2; }
@@ -112,7 +120,7 @@ done
 printf 'Installing from the repository...\n'
 install_log="$(mktemp)"
 trap 'rm -f "$install_log"' EXIT
-if ! pacman -U --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&1 | tee "$install_log"; then
+if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&1 | tee "$install_log"; then
     # 仓库必须满足「自己的」闭包。依赖里来自外部的包(AUR 等,构建期由 yay
     # 解析,如 linuxqq-wayland-fix-git 的 linuxqq)在 clean 容器里天然不可
     # 解析,不算仓库缺陷——对这类缺失按已安装假设重试。缺的若是本仓库自己
@@ -138,7 +146,7 @@ if ! pacman -U --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&1 | tee 
         exit 1
     fi
     printf 'External dependencies absent from every configured repository; assuming installed: %s\n' "${external[*]}"
-    if ! pacman -U --noconfirm --needed --overwrite '*' "${assume_args[@]}" "${selected[@]}" 2>&1 | tee "$install_log"; then
+    if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${assume_args[@]}" "${selected[@]}" 2>&1 | tee "$install_log"; then
         printf 'FAIL: the repository could not install its own packages.\n' >&2
         exit 1
     fi
