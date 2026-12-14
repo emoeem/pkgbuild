@@ -27,7 +27,16 @@ case "$1" in
   -Sl) printf '%s\n' 'emoeem other-pkg 2.0-1' ;;
   -U)
     if [[ "$*" != *--assume-installed* && "$MOCK_EXTERNAL_DEP_FAIL" == 1 && ! -f "$MOCK_DEP_INSTALLED" ]]; then
-      printf 'warning: cannot resolve "%s", a dependency of "demo"\n' "$MOCK_MISSING_DEP"
+      # Pacman 的 provider 询问不带换行,紧随其后的 warning 会挂在同一行行尾;
+      # 真实失败(run #11)就是这样丢掉 linuxqq 的,所以这条形态要能被复现。
+      if [[ "${MOCK_WARNING_PREFIX:-0}" == 1 ]]; then
+        printf 'Enter a number (default=1): '
+      fi
+      if [[ "${MOCK_SATISFY_ONLY:-0}" == 1 ]]; then
+        printf ":: unable to satisfy dependency '%s' required by demo\n" "$MOCK_MISSING_DEP"
+      else
+        printf 'warning: cannot resolve "%s", a dependency of "demo"\n' "$MOCK_MISSING_DEP"
+      fi
       printf 'error: failed to prepare transaction (could not satisfy dependencies)\n'
       exit 1
     fi
@@ -72,6 +81,7 @@ run_test() {
     export MOCK_MISSING_DEP="$1" MOCK_EXTERNAL_DEP_FAIL="$2"
     export MOCK_DEP_INSTALLED="$tmp/state/dependency-installed"
     export MOCK_YAY_SUCCEEDS="${3:-0}"
+    export MOCK_WARNING_PREFIX="${4:-0}" MOCK_SATISFY_ONLY="${5:-0}"
     rm -f "$MOCK_DEP_INSTALLED"
     bash "$script"
   )
@@ -89,6 +99,21 @@ if grep -q -- '--assume-installed=astc-encoder' "$MOCK_LOG"; then
   exit 1
 fi
 echo 'ok: AUR runtime dependency is installed before the package transaction'
+
+# 回归：warning 与 pacman 的 provider 提示挤在同一行时仍要认出来
+: > "$MOCK_LOG"
+output="$(run_test linuxqq 1 1 1 0)"
+grep -q 'Installing external dependency from configured repositories/AUR: linuxqq' <<<"$output"
+grep -q 'All external dependencies were installed' <<<"$output"
+grep -q 'yay -S --needed --asdeps --noconfirm -- linuxqq' "$MOCK_LOG"
+echo 'ok: warning prefixed by an interactive prompt is still recognised'
+
+# 回归：只有 `:: unable to satisfy dependency` 形态时也要认出外部依赖
+: > "$MOCK_LOG"
+output="$(run_test linuxqq 1 1 0 1)"
+grep -q 'Installing external dependency from configured repositories/AUR: linuxqq' <<<"$output"
+grep -q 'yay -S --needed --asdeps --noconfirm -- linuxqq' "$MOCK_LOG"
+echo 'ok: unable-to-satisfy lines are recognised as well'
 
 # 外部依赖无法安装时保留兼容行为，但 runtime-verify 仍负责检查 ELF 闭包
 : > "$MOCK_LOG"

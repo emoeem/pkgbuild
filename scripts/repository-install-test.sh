@@ -125,7 +125,20 @@ if ! pacman -U --ask=4 --noconfirm --needed --overwrite '*' "${selected[@]}" 2>&
     # 解析,如 linuxqq-wayland-fix-git 的 linuxqq)在 clean 容器里天然不可
     # 解析,不算仓库缺陷——对这类缺失按已安装假设重试。缺的若是本仓库自己
     # 的包,那是真闸门,必须失败(fail closed)。
-    mapfile -t missing < <(sed -n 's/^warning: cannot resolve "\([^"]*\)", a dependency of.*/\1/p' "$install_log" | sort -u)
+    #
+    # 两种行都要认,而且不能锚在行首:
+    #   * pacman 的 provider 提示 `Enter a number (default=1): ` 不带换行,
+    #     紧跟着的 `warning: cannot resolve ...` 会落在同一行行尾 —— 锚 ^ 的
+    #     写法会把这条静默漏掉(2026-12-14 run #11:astc-encoder 被识别并装好,
+    #     同批出现的 linuxqq 因为前缀提示丢了,重试仍卡在同一处)。
+    #   * 事务失败时 pacman 另会打印 `:: unable to satisfy dependency 'X'
+    #     required by Y`,有的场景只有这一种形态。
+    mapfile -t missing < <(
+        sed -n \
+            -e 's/.*warning: cannot resolve "\([^"]*\)", a dependency of.*/\1/p' \
+            -e "s/.*unable to satisfy dependency '\([^']*\)' required by.*/\1/p" \
+            "$install_log" | sort -u
+    )
     declare -a assume_args=() external=() internal=()
     for dep in "${missing[@]}"; do
         [[ -n "$dep" ]] || continue
