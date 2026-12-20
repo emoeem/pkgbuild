@@ -3,7 +3,7 @@
 
 pkgname=ffmpeg-full
 pkgver=9.1
-pkgrel=3.6
+pkgrel=3.7
 _svt_hevc_ver='4181c9ee0611baefb40b4c0ed10023cfd837d522'
 _svt_av2_ver='cc7c435ea4ba9b183d35ebf6b0d0dbbff963d3cd'
 _whispercpp_ver='1.9.6'
