@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -322,10 +323,13 @@ class UpdateFilesTests(unittest.TestCase):
             package = root / "packages/sing-box-ebpf"
             before = (package / "PKGBUILD").read_text()
             current_tag, current_sha, _, current_version = updater.current_values(before)
+            current_checksum = re.search(
+                r"^sha256sums=\('([0-9a-f]{64})'\)$", before, re.MULTILINE
+            ).group(1)
             self.assertFalse(
                 updater.update_files(
                     root, current_tag, current_sha, current_version + "-reF1nd",
-                    updater.asset_url(current_tag), CHECKSUM,
+                    updater.asset_url(current_tag), current_checksum,
                 )
             )
             self.assertEqual((package / "PKGBUILD").read_text(), before)

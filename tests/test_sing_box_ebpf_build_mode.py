@@ -32,9 +32,13 @@ STRATEGY = PACKAGE / ".build-strategy"
 
 # 上游资产名里的版本号不带 tag 的前导 `v`：v1.15.0-alpha.16-reF1nd ->
 # sing-box-1.15.0-alpha.16-reF1nd-linux-amd64v3-glibc.tar.gz
+#
+# 更新脚本（scripts/update-sing-box-ebpf.py）每次都把 `_tag` 的具体值写进
+# source=，而不是保留 `${_tag}` 模板；因此这里不钉字面 tag，只要求 URL 里的
+# tag 与 `_tag=` 相同、资产名里的版本号是去掉前导 v 的那个。
 SOURCE_RE = re.compile(
     r'^source=\("https://github\.com/reF1nd/sing-box-releases/releases/download/'
-    r'\$\{_tag\}/sing-box-\$\{_tag#v\}-linux-amd64v3-glibc\.tar\.gz"\)$',
+    r'([^/"]+)/sing-box-([^/"]+)-linux-amd64v3-glibc\.tar\.gz"\)$',
     re.MULTILINE,
 )
 SHA256_RE = re.compile(r"^sha256sums=\('([0-9a-f]{64})'\)$", re.MULTILINE)
@@ -77,7 +81,12 @@ def executable_lines(body: str) -> list[str]:
 class BuildModeTests(unittest.TestCase):
     def test_source_is_the_published_release_asset(self):
         """方案 B：source 是预编译产物，不是 git tag。"""
-        self.assertRegex(pkgbuild(), SOURCE_RE)
+        match = SOURCE_RE.search(pkgbuild())
+        self.assertIsNotNone(match, "source= must point at the release asset")
+        tag = TAG_RE.search(pkgbuild())
+        self.assertIsNotNone(tag)
+        self.assertEqual(match.group(1), tag.group(1), "source URL tag must match _tag")
+        self.assertEqual(match.group(2), match.group(1).removeprefix("v"))
         # 方案 A 的指纹必须消失，否则说明只改了一半
         self.assertNotRegex(pkgbuild(), re.compile(r"git\+https://", re.MULTILINE))
 
