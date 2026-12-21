@@ -53,6 +53,9 @@ packages:
       - emobox
     commands:
       - "emobox --version"
+  svt-av2:
+    libraries:
+      - libsvtav2.so
   svt-jpeg-xs-git:
     libraries:
       - libSvtJpegxs.so

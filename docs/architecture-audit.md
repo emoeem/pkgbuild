@@ -30,7 +30,7 @@
 4. 容器内 `build-in-arch.sh`：配置本地仓库 → 复制源码到 `/build/<pkg>` → 建裸仓库快照 → 校验 `.SRCINFO` → namcap → 校验 VCS 缓存 → （ffmpeg-full 额外验签+下载）→ `yay -Bi`。
 5. 产物写 `/out`：`*.pkg.tar.zst`、`.PKGINFO`、`.BUILDINFO`、`SHA256SUMS`；宿主校验大小与校验和后打包成单包 Artifact。
 
-**已知薄弱点**：构建阶段一旦失败，job 内没有结构化诊断；下游包（ffmpeg-full 依赖 mpeghdec/quirc/svt-jpeg-xs-git）与上游同批并行，可能链接到上一版。
+**已知薄弱点**：构建阶段一旦失败，job 内没有结构化诊断；下游包（ffmpeg-full 依赖 mpeghdec/quirc/svt-av2/svt-jpeg-xs-git）与上游同批并行，可能链接到上一版。
 
 ## 3. Current Cache Flow
 
@@ -44,7 +44,7 @@
 - `.SRCINFO` 的 `pkgname` + `provides` 建立 provider → consumer 图；`depends`、`makedepends`、`checkdepends` 都参与。
 - 版本约束 `foo>=1.2` 归一化为 `foo`。
 - 实测（本次）：`libfoo.so=2-64` 这类 SONAME 关系会被截断成 `libfoo.so`，**与 provider 的 `provides` 拼写不匹配**，共享库依赖在图上一直是断的（本次已修）。
-- 仓库内真实依赖边：`ffmpeg-full → mpeghdec, quirc, svt-jpeg-xs-git`；`linuxqq-clipsync-git → linuxqq-wayland-fix-git`；`sing-box-panel|sing-box-rule-sets → sing-box-ebpf`。
+- 仓库内真实依赖边：`ffmpeg-full → mpeghdec, quirc, svt-av2, svt-jpeg-xs-git`；`linuxqq-clipsync-git → linuxqq-wayland-fix-git`；`sing-box-panel|sing-box-rule-sets → sing-box-ebpf`。
 
 ## 5. Current Failure Flow
 

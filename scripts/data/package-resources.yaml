@@ -41,6 +41,11 @@ packages:
     ram: 2
     disk: 2
     gpu: 0
+  svt-av2:
+    cpu: 2
+    ram: 2
+    disk: 2
+    gpu: 0
   svt-jpeg-xs-git:
     cpu: 2
     ram: 2

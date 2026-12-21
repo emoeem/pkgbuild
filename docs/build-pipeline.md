@@ -240,7 +240,7 @@ For local rootless Podman validation, the unprivileged default runtime blocks ne
 
 ### P2 — upstream release watch
 
-The five package-local `.nvchecker.toml` files cover quirc, mpeghdec, ffmpeg-full, svt-jpeg-xs-git and vapoursynth-plugin-mlrt-ncnn-runtime. `.github/workflows/upstream-check.yml` runs daily and on demand inside the CachyOS builder image. It seeds `oldver` from each literal PKGBUILD `pkgver`, normalizing a git package's `.g<short-sha>` suffix to the comparable short commit. A detected upstream change opens or comments on a deduplicated `[upstream]` issue; the workflow never edits a PKGBUILD or bumps checksums automatically.
+The six package-local `.nvchecker.toml` files cover quirc, mpeghdec, ffmpeg-full, svt-av2, svt-jpeg-xs-git and vapoursynth-plugin-mlrt-ncnn-runtime. `.github/workflows/upstream-check.yml` runs daily and on demand inside the CachyOS builder image. It seeds `oldver` from each literal PKGBUILD `pkgver`, normalizing a git package's `.g<short-sha>` suffix to the comparable short commit. A detected upstream change opens or comments on a deduplicated `[upstream]` issue; the workflow never edits a PKGBUILD or bumps checksums automatically.
 
 Packages with a fully automatic updater are deliberately outside that nvchecker set: `sing-box-ebpf` (`sing-box-ebpf-update.yml`), `sing-box-rule-sets` (`refresh-rule-sets.yml`) and `filee-bin` (`filee-update.yml`) validate and bump their own sources, so a second issue-based watch would only duplicate the work. `config/package-updates.txt` is the registry for both kinds and the manifest gate rejects a package that names a workflow not tracked by git.
 

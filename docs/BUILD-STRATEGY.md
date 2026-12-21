@@ -21,11 +21,11 @@ binary-repack
 # upstream asset.
 ```
 
-## 17 包归类
+## 18 包归类
 
 | 策略 | 包 |
 |---|---|
-| `source` | emobox, ffmpeg-full, mpeghdec, quirc |
+| `source` | emobox, ffmpeg-full, mpeghdec, quirc, svt-av2 |
 | `vcs` | linuxqq-wayland-fix-git, scx-scheds-git, svt-jpeg-xs-git, xclip-git |
 | `binary-repack` | dsh-desktop-linux, filee-bin, gogo-bin, ksubdomain-bin, sing-box-ebpf, suo5-bin, trae-cn-appimage, vapoursynth-plugin-mlrt-ncnn-runtime |
 | `data` | sing-box-rule-sets |
@@ -58,4 +58,4 @@ binary-repack
 
 ## 测试
 
-`tests/test-build-strategy.sh`（lib 解析、fail-safe 判据、真实树 17/17、成员集合）、`tests/test_package_manifests.py` 的 build-strategy 契约 5 用例、`tests/test-dispatch-stale-rebuilds.sh` 的 IGNORE 与 dispatch 列表断言。
+`tests/test-build-strategy.sh`（lib 解析、fail-safe 判据、真实树 18/18、成员集合）、`tests/test_package_manifests.py` 的 build-strategy 契约 5 用例、`tests/test-dispatch-stale-rebuilds.sh` 的 IGNORE 与 dispatch 列表断言。
