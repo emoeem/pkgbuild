@@ -1,7 +1,7 @@
 # Maintainer: HurricanePootis <hurricanepootis@protonmail.com>
 pkgname=svt-av2
 pkgver=0.1.rc
-pkgrel=1
+pkgrel=2
 epoch=
 pkgdesc="SVT-AV2 is an open software encoder for AV2"
 arch=('x86_64')

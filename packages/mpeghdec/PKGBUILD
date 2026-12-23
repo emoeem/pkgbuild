@@ -2,7 +2,7 @@
 
 pkgname=mpeghdec
 pkgver=4.0.1
-pkgrel=11
+pkgrel=12
 pkgdesc='Fraunhofer MPEG-H audio decoder'
 arch=('x86_64')
 url='https://mpegh.com/'
