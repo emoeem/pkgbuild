@@ -17,7 +17,7 @@
 # package, so /usr/lib/filee can stay root-owned and read-only.
 
 pkgname=filee-bin
-pkgver=2.7.0
+pkgver=2.8.0
 pkgrel=1
 pkgdesc='Offline file converter GUI and CLI (prebuilt upstream Linux x64 release)'
 arch=('x86_64')
@@ -64,7 +64,7 @@ provides=('filee')
 conflicts=('filee')
 options=('!strip' '!debug')
 source=("https://github.com/KnifeLemon/Filee/releases/download/v${pkgver}/Filee-${pkgver}-linux-x64.tar.gz")
-sha256sums=('1f0c014056cef1d7b5adef68702d5f0446db94dbc8d421fbd280df9fb1fe0e6f')
+sha256sums=('9dd25a7445410beafb3291fba0f78d6dbe6a2928bb8ad8e5896aef557c83861c')
 
 check() {
     # The CLI is the only part that starts without a display; this proves the

@@ -1,6 +1,6 @@
 pkgbase = filee-bin
 	pkgdesc = Offline file converter GUI and CLI (prebuilt upstream Linux x64 release)
-	pkgver = 2.7.0
+	pkgver = 2.8.0
 	pkgrel = 1
 	url = https://github.com/KnifeLemon/Filee
 	arch = x86_64
@@ -42,7 +42,7 @@ pkgbase = filee-bin
 	conflicts = filee
 	options = !strip
 	options = !debug
-	source = https://github.com/KnifeLemon/Filee/releases/download/v2.7.0/Filee-2.7.0-linux-x64.tar.gz
-	sha256sums = 1f0c014056cef1d7b5adef68702d5f0446db94dbc8d421fbd280df9fb1fe0e6f
+	source = https://github.com/KnifeLemon/Filee/releases/download/v2.8.0/Filee-2.8.0-linux-x64.tar.gz
+	sha256sums = 9dd25a7445410beafb3291fba0f78d6dbe6a2928bb8ad8e5896aef557c83861c
 
 pkgname = filee-bin
