@@ -77,6 +77,15 @@ for package_file in "${package_files[@]}"; do
   tmpdir="$(mktemp -d)"
   tar -xf "$package_file" -C "$tmpdir"
   while IFS= read -r -d '' elf; do
+    # Private bundles: Electron-style apps ship their own copies of whole
+    # runtimes under /opt (libpython, koffi, sherpa-onnx, sharp ...), loaded
+    # through RPATH/dlopen and never registered with ldconfig. Two such apps
+    # legitimately carry the same SONAME without being alternatives of each
+    # other (dsh-desktop-linux and deepseek-harness-uncensored-bin), so files
+    # under opt/ are left out of the uniqueness inventory. Only the global
+    # linker namespace is checked here; the per-package NEEDED drift of these
+    # bundles is covered by runtime-verify's own ignore file.
+    [[ "$elf" == "$tmpdir"/opt/* ]] && continue
     while IFS= read -r soname; do
       [[ -n "$soname" ]] || continue
       if [[ -n "${soname_owner[$soname]:-}" &&
