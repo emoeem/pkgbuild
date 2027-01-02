@@ -1,0 +1,53 @@
+# pacman 脚本片段：做上游 .deb 的 postinst/postrm 在 Debian 上做的两件事。
+#
+# 1. chrome-sandbox 权限。Chromium 优先用非特权 user namespace 沙箱；只有内核
+#    不支持时才退回 setuid chrome-sandbox（root:root 4755）。无条件装一个 SUID
+#    root 二进制是更大的攻击面，所以照抄上游 postinst 的判断。.deb 里这个文件是
+#    0755，本包保持原样，装机时才决定。
+# 2. AppArmor profile。上游把 profile 放在 resources/apparmor-profile，postinst
+#    复制到 /etc/apparmor.d/ 并加载。Arch 默认不启用 AppArmor，没装就跳过。
+
+_appdir='/opt/DeepSeek Harness Uncensored'
+
+_fix_chrome_sandbox() {
+  local sandbox="${_appdir}/chrome-sandbox"
+  [[ -f "$sandbox" ]] || return 0
+  if [[ -L /proc/self/ns/user ]] && unshare --user true 2>/dev/null; then
+    chmod 0755 "$sandbox" || true
+  else
+    chmod 4755 "$sandbox" || true
+  fi
+}
+
+_load_apparmor_profile() {
+  local source="${_appdir}/resources/apparmor-profile"
+  local target=/etc/apparmor.d/deepseek-harness-uncensored
+  [[ -f "$source" ]] || return 0
+  command -v apparmor_parser >/dev/null 2>&1 || return 0
+  # 和上游 postinst 一样：旧版 AppArmor 解析不了 abi <abi/4.0>，先 dry-run，
+  # 不支持就静默跳过（应用没有 profile 也能跑）。
+  if ! apparmor_parser --skip-kernel-load "$source" >/dev/null 2>&1; then
+    return 0
+  fi
+  install -Dm644 "$source" "$target"
+  apparmor_parser --replace --write-cache --skip-read-cache "$target" 2>/dev/null || true
+}
+
+post_install() {
+  _fix_chrome_sandbox
+  _load_apparmor_profile
+}
+
+post_upgrade() {
+  _fix_chrome_sandbox
+  _load_apparmor_profile
+}
+
+pre_remove() {
+  local target=/etc/apparmor.d/deepseek-harness-uncensored
+  if [[ -f "$target" ]] && command -v apparmor_parser >/dev/null 2>&1; then
+    apparmor_parser --remove "$target" 2>/dev/null || true
+  fi
+  rm -f "$target"
+}
+

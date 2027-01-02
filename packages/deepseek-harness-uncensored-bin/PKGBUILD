@@ -1,0 +1,131 @@
+# Maintainer: emoeem
+#
+# DeepSeek Harness Uncensored (DSHU): a fork build of the DeepSeek Harness
+# desktop app (Electron shell around a bundled dsh runtime), published by
+# https://github.com/Water-Run/deepseek-harness-uncensored as .deb/.rpm for
+# Linux. There is no source build here: this package repacks the x86_64 .deb
+# release asset. What this package owns is the pin (pkgver, the asset name
+# embeds it, and sha256sums) plus the Arch-native pieces the .deb's postinst
+# would otherwise create at install time (launcher symlink, chrome-sandbox
+# mode, AppArmor profile) -- see the .install file.
+#
+# This is a separate application from dsh-desktop-linux (different upstream,
+# different install prefix), so the two coexist.
+#
+# Updating: handled automatically by dshu-update.yml every 2 hours
+# (scripts/update-dshu.py pins pkgver, the checksum and .SRCINFO from the
+# newest GitHub release that ships the x86_64 .deb). Do not bump by hand.
+#
+# The AUR package deepseek-harness-uncensored-bin wraps the same upstream but
+# lags it (AUR pinned 2026.12.25.0 on 2026-12-29 while upstream had already
+# shipped 2026.12.31.0); this package tracks the release feed directly.
+
+pkgname=deepseek-harness-uncensored-bin
+pkgver=2026.12.31.0
+pkgrel=1
+pkgdesc='DeepSeek Harness Uncensored (DSHU) - desktop coding agent workbench'
+arch=('x86_64')
+url='https://github.com/Water-Run/deepseek-harness-uncensored'
+license=('GPL-3.0-only')
+# Ported from the .deb's control Depends (libgtk-3-0 libnotify4 libnss3
+# libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libsecret-1-0
+# libasound2 libgbm1). build() verifies this set against the asset so it
+# cannot drift when upstream changes the Electron build.
+depends=(
+    'gtk3'
+    'libnotify'
+    'nss'
+    'libxss'
+    'libxtst'
+    'xdg-utils'
+    'at-spi2-core'
+    'util-linux-libs'
+    'libsecret'
+    'alsa-lib'
+    'mesa'
+)
+# control Recommends: libappindicator3-1
+optdepends=('libappindicator-gtk3: tray indicator via the legacy libappindicator API')
+provides=("${pkgname%-bin}")
+conflicts=("${pkgname%-bin}")
+options=('!strip' '!debug' '!emptydirs')
+install="${pkgname}.install"
+
+# Upstream's Electron-builder layout puts everything under a path with a
+# space; keep it quoted everywhere it is used.
+_appdir='/opt/DeepSeek Harness Uncensored'
+_deb="DSHU-${pkgver}-linux-x64.deb"
+
+source=("${pkgname}-${pkgver}-x86_64.deb::https://github.com/Water-Run/deepseek-harness-uncensored/releases/download/v${pkgver}/${_deb}")
+noextract=("${pkgname}-${pkgver}-x86_64.deb")
+sha256sums=('158a70cc8117655be387b50a68681fb8682b474f4e55cdbfceebf11db3939cfc')
+
+build() {
+    # Nothing compiles. Prove the downloaded asset is the package this PKGBUILD
+    # pins: the version is only in the filename, so read it back from the
+    # .deb's control member (a ~1 MiB tarball, not the 470 MiB payload).
+    local ctl
+    ctl="$(bsdtar -xOf "${srcdir}/${pkgname}-${pkgver}-x86_64.deb" 'control.tar.*' | bsdtar -xOf - ./control)" || return 1
+    grep -qx "Package: ${pkgname%-bin}" <<<"${ctl}" || return 1
+    # The .deb's Version is Debian-normalised: leading zeros are stripped from
+    # every numeric component, which also merges adjacent zero-padded parts
+    # (tag 2026.12.31.0 -> control 2026.1231.0: three components, not four).
+    # Compare with the separators removed so both forms must agree on every
+    # digit; the sha256sum above has already vouched for the bytes.
+    local debver
+    debver="$(awk -F': ' '$1 == "Version" { print $2 }' <<<"${ctl}")"
+    [[ "${debver//./}" == "${pkgver//./}" ]] || {
+        printf 'Version mismatch: .deb control says %s, PKGBUILD pins %s\n' "${debver}" "${pkgver}" >&2
+        return 1
+    }
+
+    # Depends reconciliation against control's Depends: same idea as
+    # dsh-desktop-linux -- the updater only moves pkgver/sha256, so an upstream
+    # dependency change would otherwise drift forever. Debian names are mapped
+    # to Arch names one-to-one; the first alternative of a `a | b` is used.
+    local -A asset_depends=()
+    local line name
+    while IFS= read -r line; do
+        [[ -n "${line}" ]] || continue
+        # `name (>= 1.0) | fallback, next` -> first alternative, trimmed.
+        name="${line%%(*}"
+        name="${name%%|*}"
+        name="${name//[[:space:]]/}"
+        asset_depends["${name}"]=1
+    done < <(awk -F': ' '$1 == "Depends" { print $2 }' <<<"${ctl}" | tr ',' '\n')
+    local -r -A map=(
+        [libgtk-3-0]=gtk3 [libnotify4]=libnotify [libnss3]=nss [libxss1]=libxss
+        [libxtst6]=libxtst [xdg-utils]=xdg-utils [libatspi2.0-0]=at-spi2-core
+        [libuuid1]=util-linux-libs [libsecret-1-0]=libsecret
+        [libasound2]=alsa-lib [libasound2t64]=alsa-lib [libgbm1]=mesa
+    )
+    local -A expected=()
+    local deb arch
+    for deb in "${!asset_depends[@]}"; do
+        arch="${map[${deb}]:-}"
+        [[ -n "${arch}" ]] || { printf 'Dependency reconciliation failed: unmapped Debian dependency %s\n' "${deb}" >&2; return 1; }
+        expected["${arch}"]=1
+    done
+    for arch in "${depends[@]}"; do
+        [[ -n "${expected[${arch}]:-}" ]] || { printf 'Dependency reconciliation failed: this PKGBUILD depends on %s, but the .deb does not.\n' "${arch}" >&2; return 1; }
+        unset "expected[${arch}]"
+    done
+    (( ${#expected[@]} == 0 )) || { printf 'Dependency reconciliation failed: the .deb declares dependencies this PKGBUILD does not: %s\n' "${!expected[*]}" >&2; return 1; }
+}
+
+package() {
+    local archive="${srcdir}/${pkgname}-${pkgver}-x86_64.deb"
+    # --no-same-owner: the .deb's uid/gid 0 entries would make bsdtar chown,
+    # which a non-root makepkg cannot do (libarchive tries even without -p);
+    # makepkg rewrites ownership to root:root anyway. Modes are preserved
+    # (chrome-sandbox ships 0755; the .install decides 0755 vs 4755 at install).
+    bsdtar -xf "${archive}" --include='data.tar.*' --to-stdout |
+        bsdtar --no-same-owner -xf - -C "${pkgdir}"
+
+    # The .deb ships no /usr/bin launcher: its postinst creates the symlink
+    # via update-alternatives, which Arch does not have. Ship it as a package
+    # file instead so the command exists without relying on install scripts.
+    install -d "${pkgdir}/usr/bin"
+    ln -s "${_appdir}/deepseek-harness-uncensored" \
+        "${pkgdir}/usr/bin/${pkgname%-bin}"
+}

@@ -44,6 +44,7 @@
 | `xclip-git` | `x86_64` | X11 剪贴板命令行工具 |
 | `trae-cn-appimage` | `x86_64` | Trae CN（字节跳动 AI IDE）重打包成单文件 AppImage：官方 Linux tar.gz 解包后用 vendored type2 runtime + zstd squashfs 组装，安装到 `/opt/trae-cn-appimage` |
 | `dsh-desktop-linux` | `x86_64` | DeepSeek Harness 桌面版（上游 ffyfox 的 Electron 壳 + 内嵌 dsh 运行时）；直接重新打包上游 CI 产出的 Arch 安装包，安装到 `/opt/deepseek-harness-desktop` |
+| `deepseek-harness-uncensored-bin` | `x86_64` | DeepSeek Harness Uncensored（DSHU，Water-Run 的分支构建）：直接重新打包上游 release 的 x86_64 `.deb`，安装到 `/opt/DeepSeek Harness Uncensored`；补上 `.deb` postinst 才会创建的 `/usr/bin/deepseek-harness-uncensored` 启动器，chrome-sandbox 权限与 AppArmor profile 由 pacman `.install` 处理。与 `dsh-desktop-linux` 是不同上游、不同前缀，可共存。每 2 小时自动跟踪上游 release（AUR 同名包滞后数天，故直接盯 GitHub） |
 | `gogo-bin` | `x86_64` | 红队资产扫描引擎（chainreactors/gogo）：直接重新打包上游 release 的 `gogo_linux_amd64` 预编译二进制，本仓库不编译 |
 | `suo5-bin` | `x86_64` | 高性能 HTTP 隧道（zema1/suo5）：直接重新打包上游 release 的 `suo5-linux-amd64` 预编译二进制 |
 | `ksubdomain-bin` | `x86_64` | 无状态高速子域名爆破（boy-hack/ksubdomain）：重新打包上游 `KSubdomain-v2.4.0-linux-amd64.zip`（动态链接，依赖 `dbus`） |
@@ -145,6 +146,17 @@ sha256 digest，有新版时同时更新 `PKGBUILD` 的
 （资产名内嵌 `pkgver`，所以这五行联动）；随后同样经过 makepkg 元数据校验、
 候选构建与运行时验证才提交并 dispatch 发布。同一版本换了校验和会报错拒绝，
 绝不静默重 pin 已发布的 tag。
+
+**Track deepseek-harness-uncensored-bin releases** 工作流每两小时（`7 */2 * * *`）
+扫描 [Water-Run/deepseek-harness-uncensored](https://github.com/Water-Run/deepseek-harness-uncensored)
+的 release 列表，锁定最新一个真正发布 `DSHU-<ver>-linux-x64.deb` 的版本（tag 语法
+为 `v` + 点分数字，如 `v2026.12.31.0`）。`scripts/update-dshu.py` 校验 tag、资产
+状态与 GitHub 计算的 sha256 digest，有新版时联动更新 `PKGBUILD` 的
+`pkgver`/`sha256sums` 与 `.SRCINFO` 的 `pkgver`/`noextract`/`source`/`sha256sums`，
+再经 makepkg 元数据校验、候选构建与运行时验证才提交并 dispatch 发布。同版本换
+校验和同样报错拒绝。`build()` 会从 `.deb` 的 control 成员回读 `Package`/`Version`/
+`Depends`，把 Debian 依赖名映射到 Arch 包名做双向对账，上游改依赖时构建直接失败
+而不是悄悄漂移。
 
 **构建不沿依赖图传播**：构建计划只包含被点名的包。依赖更新后是否需要重建
 依赖者由 ABI watch 裁决——它比对已发布包的 ELF `NEEDED` 与当前库清单，只有
