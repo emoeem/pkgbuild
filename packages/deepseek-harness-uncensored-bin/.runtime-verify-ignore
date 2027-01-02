@@ -1,0 +1,9 @@
+# 这个包是上游 .deb 的重打包：payload 是 Electron + 内嵌运行时,里面同时放着
+# 多个 ABI 变体和自带库路径的扩展,ldd 对它们必然报 unresolved-library。
+#
+# chrome-sandbox 的装机时权限由 .install 决定:user namespace 可用时保持包内的
+# 0755,不可用时回退 4755 setuid(照抄上游 postinst 的判断)。构建容器的 seccomp
+# 禁 unshare,永远走 4755 回退,pacman -Qkk 便报 Permissions mismatch;这是
+# .install 的既定行为,不是包损坏。userns 默认开启的真实机器不会出现该差异,
+# 其他文件的其他属性不在此豁免范围内。
+file-properties: .*chrome-sandbox \(Permissions mismatch\)
